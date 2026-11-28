@@ -1,0 +1,17 @@
+{
+  "id": "inochi2d",
+  "version": "0.10.0",
+  "license": "MIT OR Apache-2.0",
+  "module": "js/src/index.ts",
+  "cargoPackage": "celesta-plugin-inochi2d",
+  "licenses": ["../../LICENSE-MIT", "../../LICENSE-APACHE", "LICENSE-inox2d"],
+  "components": [
+    {
+      "name": "Inochi2D",
+      "label": "Inochi2D puppet",
+      "src": "model",
+      "extensions": ["inp", "inx"],
+      "aspect": 0.55
+    }
+  ]
+}

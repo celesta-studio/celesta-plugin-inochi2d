@@ -1,0 +1,22 @@
+[package]
+name = "celesta-plugin-inochi2d"
+description = "A Celesta content plugin (prototype) that draws Inochi2D puppets as 2D meshes from a process of its own, through Inox2D."
+version = "0.10.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/mika-f/celesta"
+rust-version = "1.89"
+publish = false
+
+[[bin]]
+name = "celesta-plugin-inochi2d"
+path = "src/main.rs"
+
+[dependencies]
+celesta-plugin = { path = "../../crates/plugin" }
+glam = "0.29.0"
+# Inox2D's main is 0.3.0, unpublished (crates.io has 0.2.0 from 2024), so a
+# pinned revision.
+inox2d = { git = "https://github.com/Inochi2D/inox2d", rev = "d4dd9dd7f16b775042cbda44370570abf9a8cf81" }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
