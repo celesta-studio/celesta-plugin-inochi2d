@@ -440,20 +440,31 @@ fn padded_textures(
 
 fn credits(model: &Model) -> Vec<Notice> {
     let meta = &model.puppet.meta;
+    // Inochi Creator pads some of these with NULs (Midori's do); an empty
+    // one says nothing.
+    let given = |value: &Option<String>| {
+        value
+            .as_deref()
+            .map(|v| {
+                v.trim_matches(|c: char| c == '\0' || c.is_whitespace())
+                    .to_string()
+            })
+            .filter(|v| !v.is_empty())
+    };
     let mut parts = Vec::new();
-    if let Some(name) = &meta.name {
+    if let Some(name) = given(&meta.name) {
         parts.push(format!("\"{name}\""));
     }
-    if let Some(artist) = &meta.artist {
+    if let Some(artist) = given(&meta.artist) {
         parts.push(format!("art by {artist}"));
     }
-    if let Some(rigger) = &meta.rigger {
+    if let Some(rigger) = given(&meta.rigger) {
         parts.push(format!("rigged by {rigger}"));
     }
-    if let Some(copyright) = &meta.copyright {
-        parts.push(copyright.clone());
+    if let Some(copyright) = given(&meta.copyright) {
+        parts.push(copyright);
     }
-    if let Some(url) = &meta.license_url {
+    if let Some(url) = given(&meta.license_url) {
         parts.push(format!("license: {url}"));
     }
     if parts.is_empty() {
