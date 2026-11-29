@@ -8,30 +8,35 @@
 //!   and the data. A model keeps the puppet its last request ended on and
 //!   steps on from it when the next request is later with the same data;
 //!   otherwise it reloads the puppet and steps from 0.
-//! - **Drawing.** Inox2D's draw calls are collected instead of drawn: each
-//!   Part is a mesh (deformed vertices through its node's transform), each
-//!   mask source clips the parts it masks. Composites are flattened into
-//!   their children, and blend modes Celesta's meshes lack are drawn
-//!   normally; the model's notices say so.
+//! - **Drawing.** Inox2D's draw calls are collected instead of drawn
+//!   (`collect`): each Part is a mesh, each Composite a group, each mask an
+//!   ordered list of mask and dodge sources with their thresholds. Blend
+//!   modes follow the Inochi2D 0.8.7 runtime (`blends`), read from the
+//!   puppet's JSON (`puppet_json`) as Inox2D reads only seven. Textures are
+//!   sampled as clear outside [0, 1], as Inochi2D's are.
 
-use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
 use std::sync::Arc;
 
 use celesta_plugin::{
-    ContentFrame, ContentProvider, MeshBlend, MeshFrame, MeshInfo, MeshMask, MeshModel, MeshState,
-    ModelId, Notice, NoticeLevel, Opened, PluginError, TextureSource,
+    ContentFrame, ContentProvider, GroupState, MaskMode, MaskSource, MaskTarget, MeshBlend,
+    MeshFrame, MeshGroup, MeshInfo, MeshMask, MeshModel, MeshState, MeshTexture, ModelId, Notice,
+    NoticeLevel, Opened, PluginError, TextureOutside, TextureSource,
 };
-use glam::{Vec2, vec2, vec4};
+use glam::{Vec2, vec2};
 use inox2d::formats::inp::parse_inp;
 use inox2d::model::Model;
 use inox2d::node::InoxNodeUuid;
-use inox2d::node::components::{BlendMode, Mask, MaskMode, Masks};
-use inox2d::node::drawables::{CompositeComponents, TexturedMeshComponents};
-use inox2d::render::{CompositeRenderCtx, InoxRenderer, InoxRendererExt, TexturedMeshRenderCtx};
 use inox2d::texture::decode_model_textures;
 use serde::Deserialize;
+
+mod blends;
+mod collect;
+mod puppet_json;
+
+use collect::{Source, collect};
+use puppet_json::{NodeProps, node_id, node_props};
 
 /// The plugin's id.
 pub const PLUGIN: &str = "inochi2d";
@@ -48,170 +53,6 @@ fn failed(message: impl Into<String>) -> PluginError {
         plugin: PLUGIN.to_string(),
         message: message.into(),
     }
-}
-
-// ---------------------------------------------------------------------------
-// Collecting draw calls
-
-/// One Part drawn, as Inox2D asked for it.
-struct Draw {
-    node: InoxNodeUuid,
-    as_mask: bool,
-    blend: BlendMode,
-    opacity: f32,
-    tint: [f32; 3],
-    screen: [f32; 3],
-    /// In the puppet's space.
-    positions: Vec<Vec2>,
-    /// The mask sources around it, and whether they dodge.
-    mask: Vec<(InoxNodeUuid, bool)>,
-    /// The composite it is drawn in: its blend mode and opacity.
-    composite: Option<(BlendMode, f32)>,
-    /// The parts its composite drew before it, which ClipToLower and
-    /// SliceFromLower clip it by.
-    lower: Vec<InoxNodeUuid>,
-    /// Filled at open only: albedo texture, UVs, and triangles.
-    shape: Option<(usize, Vec<Vec2>, Vec<u32>)>,
-}
-
-#[derive(Default)]
-struct Walk {
-    draws: Vec<Draw>,
-    /// Mask scopes: their sources, and whether sources are still being drawn.
-    masks: Vec<(Vec<(InoxNodeUuid, bool)>, bool)>,
-    /// The dodge flag of the next mask source.
-    pending_dodge: bool,
-    composite: Option<(BlendMode, f32)>,
-    /// The parts drawn so far in the current composite.
-    composite_parts: Vec<InoxNodeUuid>,
-    composites: usize,
-}
-
-struct Collector<'a> {
-    model: &'a Model,
-    with_shapes: bool,
-    walk: RefCell<Walk>,
-}
-
-impl InoxRenderer for Collector<'_> {
-    fn on_begin_masks(&self, _masks: &Masks) {
-        self.walk.borrow_mut().masks.push((Vec::new(), true));
-    }
-    fn on_begin_mask(&self, mask: &Mask) {
-        self.walk.borrow_mut().pending_dodge = mask.mode == MaskMode::Dodge;
-    }
-    fn on_begin_masked_content(&self) {
-        if let Some(scope) = self.walk.borrow_mut().masks.last_mut() {
-            scope.1 = false;
-        }
-    }
-    fn on_end_mask(&self) {
-        self.walk.borrow_mut().masks.pop();
-    }
-    fn draw_textured_mesh_content(
-        &self,
-        as_mask: bool,
-        c: &TexturedMeshComponents,
-        ctx: &TexturedMeshRenderCtx,
-        node: InoxNodeUuid,
-    ) {
-        let buffers = &self
-            .model
-            .puppet
-            .render_ctx
-            .as_ref()
-            .expect("rendering is initialized")
-            .vertex_buffers;
-        let start = ctx.vert_offset as usize;
-        let positions = (start..start + ctx.vert_len)
-            .map(|i| {
-                let p = buffers.verts[i] + buffers.deforms[i];
-                let w = *c.transform * vec4(p.x, p.y, 0.0, 1.0);
-                vec2(w.x, w.y)
-            })
-            .collect();
-        let mut walk = self.walk.borrow_mut();
-        let pending_dodge = walk.pending_dodge;
-        // A source of the innermost mask scope, or content.
-        if let Some((sources, true)) = walk.masks.last_mut() {
-            sources.push((node, pending_dodge));
-        }
-        let mut mask = walk
-            .masks
-            .iter()
-            .rev()
-            .find(|(_, defining)| !defining)
-            .map(|(sources, _)| sources.clone())
-            .unwrap_or_default();
-        // Inox2D draws a composite's parts without their masks; take them
-        // from the part itself.
-        if mask.is_empty()
-            && !as_mask
-            && walk.composite.is_some()
-            && let Some(masks) = &c.drawable.masks
-        {
-            mask = masks
-                .masks
-                .iter()
-                .map(|m| (m.source, m.mode == MaskMode::Dodge))
-                .collect();
-        }
-        let blending = &c.drawable.blending;
-        let draw = Draw {
-            node,
-            as_mask,
-            blend: blending.mode,
-            opacity: blending.opacity,
-            tint: blending.tint.to_array(),
-            screen: blending.screen_tint.to_array(),
-            positions,
-            mask,
-            composite: walk.composite,
-            lower: walk.composite_parts.clone(),
-            shape: self.with_shapes.then(|| {
-                (
-                    c.texture.tex_albedo.raw(),
-                    c.mesh.uvs.clone(),
-                    c.mesh.indices.clone(),
-                )
-            }),
-        };
-        if walk.composite.is_some() && !as_mask {
-            walk.composite_parts.push(node);
-        }
-        walk.draws.push(draw);
-    }
-    fn begin_composite_content(
-        &self,
-        _as_mask: bool,
-        c: &CompositeComponents,
-        _ctx: &CompositeRenderCtx,
-        _node: InoxNodeUuid,
-    ) {
-        let mut walk = self.walk.borrow_mut();
-        walk.composite = Some((c.drawable.blending.mode, c.drawable.blending.opacity));
-        walk.composite_parts.clear();
-        walk.composites += 1;
-    }
-    fn finish_composite_content(
-        &self,
-        _as_mask: bool,
-        _c: &CompositeComponents,
-        _ctx: &CompositeRenderCtx,
-        _node: InoxNodeUuid,
-    ) {
-        self.walk.borrow_mut().composite = None;
-    }
-}
-
-fn collect(model: &Model, with_shapes: bool) -> Walk {
-    let collector = Collector {
-        model,
-        with_shapes,
-        walk: RefCell::new(Walk::default()),
-    };
-    collector.draw(&model.puppet);
-    collector.walk.into_inner()
 }
 
 // ---------------------------------------------------------------------------
@@ -284,7 +125,10 @@ struct Loaded {
     bytes: Arc<Vec<u8>>,
     /// Added to puppet coordinates to put them on the canvas.
     offset: Vec2,
+    /// Each Part's mesh.
     meshes: HashMap<InoxNodeUuid, usize>,
+    /// Each Composite's group.
+    groups: HashMap<InoxNodeUuid, usize>,
     /// Each mesh's rest positions, for one a frame does not draw.
     rest: Vec<Vec<Vec2>>,
     cursor: Option<Cursor>,
@@ -329,42 +173,8 @@ fn step(
     Ok(())
 }
 
-fn mesh_blend(draw: &Draw, unsupported: &mut BTreeMap<&'static str, usize>) -> MeshBlend {
-    let mode = match (draw.composite, draw.blend) {
-        (Some((BlendMode::Multiply, _)), BlendMode::Normal) => BlendMode::Multiply,
-        (_, mode) => mode,
-    };
-    match mode {
-        BlendMode::Normal => MeshBlend::NORMAL,
-        BlendMode::Multiply => MeshBlend::Multiplicative,
-        BlendMode::LinearDodge => MeshBlend::Additive,
-        BlendMode::Screen => {
-            *unsupported.entry("Screen").or_default() += 1;
-            MeshBlend::NORMAL
-        }
-        BlendMode::ColorDodge => {
-            *unsupported.entry("ColorDodge").or_default() += 1;
-            MeshBlend::NORMAL
-        }
-        // Clipped by its composite's earlier parts instead (see `open`).
-        BlendMode::ClipToLower | BlendMode::SliceFromLower if !draw.lower.is_empty() => {
-            MeshBlend::NORMAL
-        }
-        BlendMode::ClipToLower => {
-            *unsupported
-                .entry("ClipToLower outside a composite")
-                .or_default() += 1;
-            MeshBlend::NORMAL
-        }
-        BlendMode::SliceFromLower => {
-            *unsupported
-                .entry("SliceFromLower outside a composite")
-                .or_default() += 1;
-            MeshBlend::NORMAL
-        }
-    }
-}
-
+/// Inochi Creator stores textures premultiplied; Celesta takes straight
+/// alpha.
 fn unpremultiply(pixels: &[u8]) -> Vec<u8> {
     let mut out = pixels.to_vec();
     for px in out.as_chunks_mut::<4>().0 {
@@ -376,66 +186,6 @@ fn unpremultiply(pixels: &[u8]) -> Vec<u8> {
         }
     }
     out
-}
-
-/// Inochi2D samples outside a texture as transparent (clamp to a clear
-/// border), and its meshes' UVs reach past the edges; Celesta clamps to the
-/// edge pixels. So each texture gets a clear border as wide as its meshes'
-/// UVs reach, and their UVs are moved onto the padded texture, with `v`
-/// turned to count up from the bottom row as Celesta's do.
-fn padded_textures(
-    decoded: &[inox2d::texture::ShallowTexture],
-    infos: &mut [MeshInfo],
-) -> Vec<TextureSource> {
-    // How far each texture's UVs reach past [0, 1], per axis.
-    let mut reach = vec![[0.0f32; 2]; decoded.len()];
-    for info in infos.iter() {
-        let r = &mut reach[info.texture];
-        for uv in &info.uvs {
-            for axis in 0..2 {
-                r[axis] = r[axis].max(-uv[axis]).max(uv[axis] - 1.0);
-            }
-        }
-    }
-    let pads: Vec<[u32; 2]> = decoded
-        .iter()
-        .zip(&reach)
-        .map(|(t, r)| {
-            let size = [t.width() as f32, t.height() as f32];
-            [0, 1].map(|axis| (r[axis].min(1.0) * size[axis]).ceil() as u32 + 2)
-        })
-        .collect();
-    for info in infos.iter_mut() {
-        let t = &decoded[info.texture];
-        let [px, py] = pads[info.texture];
-        let (w, h) = (t.width() as f32, t.height() as f32);
-        for uv in &mut info.uvs {
-            let u = (uv[0] * w + px as f32) / (w + 2.0 * px as f32);
-            let v = (uv[1] * h + py as f32) / (h + 2.0 * py as f32);
-            *uv = [u, 1.0 - v];
-        }
-    }
-    decoded
-        .iter()
-        .zip(&pads)
-        .map(|(t, &[px, py])| {
-            let (w, h) = (t.width(), t.height());
-            let (pw, ph) = (w + 2 * px, h + 2 * py);
-            let source = unpremultiply(t.pixels());
-            let mut pixels = vec![0u8; (pw * ph * 4) as usize];
-            for row in 0..h {
-                let from = (row * w * 4) as usize;
-                let to = (((row + py) * pw + px) * 4) as usize;
-                pixels[to..to + (w * 4) as usize]
-                    .copy_from_slice(&source[from..from + (w * 4) as usize]);
-            }
-            TextureSource::Rgba {
-                width: pw,
-                height: ph,
-                pixels: Arc::new(pixels),
-            }
-        })
-        .collect()
 }
 
 fn credits(model: &Model) -> Vec<Notice> {
@@ -476,6 +226,38 @@ fn credits(model: &Model) -> Vec<Notice> {
     }]
 }
 
+/// The mask a part or composite's `sources` make: each a mesh the model
+/// has, masking or dodging, with its source's own threshold. Sources that
+/// are not meshes (a composite masking as a whole) are left out.
+fn mask_of(
+    sources: &[Source],
+    meshes: &HashMap<InoxNodeUuid, usize>,
+    props: &HashMap<u32, NodeProps>,
+) -> Option<MeshMask> {
+    let sources: Vec<MaskSource> = sources
+        .iter()
+        .filter_map(|(node, dodge)| {
+            Some(MaskSource {
+                target: MaskTarget::Mesh(*meshes.get(node)?),
+                mode: if *dodge {
+                    MaskMode::Dodge
+                } else {
+                    MaskMode::Mask
+                },
+                threshold: Some(
+                    props
+                        .get(&node_id(*node))
+                        .map_or(0.5, |props| props.mask_threshold),
+                ),
+            })
+        })
+        .collect();
+    (!sources.is_empty()).then_some(MeshMask {
+        sources,
+        inverted: false,
+    })
+}
+
 #[derive(Default)]
 pub struct InochiProvider {
     next: u64,
@@ -498,19 +280,20 @@ impl ContentProvider for InochiProvider {
             std::fs::read(path)
                 .map_err(|e| failed(format!("could not read {}: {e}", path.display())))?,
         );
+        let props = node_props(&bytes).map_err(failed)?;
         let mut model = load(&bytes)?;
         step(&mut model, &Performance::default(), 0.0, 0.0)?;
         let walk = collect(&model, true);
 
         // The canvas: the rest pose's bounds with room around them.
+        if walk.draws.is_empty() {
+            return Err(failed("the puppet draws nothing"));
+        }
         let (min, max) = walk
             .draws
             .iter()
             .flat_map(|d| d.positions.iter())
             .fold((Vec2::MAX, Vec2::MIN), |(a, b), p| (a.min(*p), b.max(*p)));
-        if walk.draws.is_empty() {
-            return Err(failed("the puppet draws nothing"));
-        }
         let size = max - min;
         let canvas = (size * (1.0 + 2.0 * MARGIN)).ceil();
         let offset = -min + size * MARGIN;
@@ -519,12 +302,28 @@ impl ContentProvider for InochiProvider {
         if decoded.len() != model.textures.len() {
             return Err(failed("some of the puppet's textures could not be decoded"));
         }
+        let textures = decoded
+            .iter()
+            .map(|texture| MeshTexture {
+                source: TextureSource::Rgba {
+                    width: texture.width(),
+                    height: texture.height(),
+                    pixels: Arc::new(unpremultiply(texture.pixels())),
+                },
+                outside: TextureOutside::Clear,
+            })
+            .collect();
+
+        let blend_mode = |node: InoxNodeUuid| {
+            props
+                .get(&node_id(node))
+                .map_or("Normal", |props| props.blend_mode.as_str())
+        };
+        let mut warnings: BTreeMap<String, usize> = BTreeMap::new();
+        // Meshes in the order they are first drawn, sources before content.
         let mut meshes = HashMap::new();
         let mut infos = Vec::new();
         let mut rest = Vec::new();
-        let mut unsupported = BTreeMap::new();
-        let mut mixed_masks = 0;
-        // Meshes in the order they are first drawn, sources before content.
         for draw in &walk.draws {
             if meshes.contains_key(&draw.node) {
                 continue;
@@ -534,70 +333,55 @@ impl ContentProvider for InochiProvider {
             infos.push(MeshInfo {
                 texture,
                 double_sided: true,
-                // Inochi2D's, `v` down; padded and turned below.
-                uvs: uvs.iter().map(|uv| [uv.x, uv.y]).collect(),
+                // Celesta counts `v` up from the bottom row.
+                uvs: uvs.iter().map(|uv| [uv.x, 1.0 - uv.y]).collect(),
                 indices,
                 ..MeshInfo::default()
             });
             rest.push(draw.positions.clone());
         }
-        let textures = padded_textures(&decoded, &mut infos);
-        for draw in walk.draws.iter().filter(|d| !d.as_mask) {
-            let index = meshes[&draw.node];
-            infos[index].blend = mesh_blend(draw, &mut unsupported);
-            let clip = matches!(
-                draw.blend,
-                BlendMode::ClipToLower | BlendMode::SliceFromLower
-            );
-            if clip && !draw.lower.is_empty() {
-                // Where the composite's earlier parts drew (ClipToLower), or
-                // everywhere else (SliceFromLower): their texture alpha
-                // stands in for the composite canvas's.
-                infos[index].mask = Some(MeshMask::meshes(
-                    draw.lower.iter().map(|n| meshes[n]).collect(),
-                    draw.blend == BlendMode::SliceFromLower,
-                ));
-            } else if !draw.mask.is_empty() {
-                let dodge = draw.mask.iter().filter(|(_, d)| *d).count();
-                let inverted = dodge == draw.mask.len();
-                if dodge != 0 && !inverted {
-                    mixed_masks += 1;
-                }
-                infos[index].mask = Some(MeshMask::meshes(
-                    draw.mask
-                        .iter()
-                        .filter(|(_, d)| *d == inverted)
-                        .filter_map(|(n, _)| meshes.get(n).copied())
-                        .collect(),
-                    inverted,
-                ));
+        let mut groups = HashMap::new();
+        let mut group_infos = Vec::new();
+        for composite in &walk.composites {
+            if groups.contains_key(&composite.node) {
+                continue;
             }
+            let mode = blend_mode(composite.node);
+            let (blend, nearest) = blends::composite_blend(mode);
+            if nearest {
+                *warnings
+                    .entry(format!(
+                        "composite(s) blended with {mode} are drawn as {blend:?}"
+                    ))
+                    .or_default() += 1;
+            }
+            groups.insert(composite.node, group_infos.len());
+            group_infos.push(MeshGroup {
+                parent: None,
+                blend,
+                mask: mask_of(&composite.mask, &meshes, &props),
+            });
+        }
+        for draw in walk.draws.iter().filter(|draw| !draw.as_mask) {
+            let index = meshes[&draw.node];
+            let mode = blend_mode(draw.node);
+            infos[index].blend = blends::part_blend(mode).unwrap_or_else(|| {
+                *warnings
+                    .entry(format!("part(s) blended with {mode} are drawn normally"))
+                    .or_default() += 1;
+                MeshBlend::NORMAL
+            });
+            infos[index].mask = mask_of(&draw.mask, &meshes, &props);
+            infos[index].group = draw
+                .composite
+                .map(|composite| groups[&walk.composites[composite].node]);
         }
 
         let mut notices = credits(&model);
-        if walk.composites > 0 {
-            notices.push(Notice {
-                level: NoticeLevel::Warning,
-                message: format!(
-                    "{} composite(s) are drawn as their parts, without their own canvas",
-                    walk.composites
-                ),
-            });
-        }
-        for (mode, count) in &unsupported {
-            notices.push(Notice {
-                level: NoticeLevel::Warning,
-                message: format!("{count} part(s) blended with {mode} are drawn normally"),
-            });
-        }
-        if mixed_masks > 0 {
-            notices.push(Notice {
-                level: NoticeLevel::Warning,
-                message: format!(
-                    "{mixed_masks} part(s) with both masks and dodge masks use their masks only"
-                ),
-            });
-        }
+        notices.extend(warnings.into_iter().map(|(message, count)| Notice {
+            level: NoticeLevel::Warning,
+            message: format!("{count} {message}"),
+        }));
 
         let id = ModelId(self.next);
         self.next += 1;
@@ -607,6 +391,7 @@ impl ContentProvider for InochiProvider {
                 bytes,
                 offset,
                 meshes,
+                groups,
                 rest,
                 cursor: Some(Cursor {
                     model,
@@ -619,9 +404,9 @@ impl ContentProvider for InochiProvider {
             model: id,
             content: MeshModel {
                 canvas: canvas.to_array(),
-                textures: textures.into_iter().map(Into::into).collect(),
+                textures,
                 meshes: infos,
-                groups: vec![],
+                groups: group_infos,
             }
             .into(),
             notices,
@@ -689,20 +474,19 @@ impl ContentProvider for InochiProvider {
                 source_positions.insert(index, &draw.positions);
                 continue;
             }
-            if seen[index] {
+            if std::mem::replace(&mut seen[index], true) {
                 continue;
             }
-            seen[index] = true;
-            let composite_opacity = draw.composite.map_or(1.0, |(_, o)| o);
             states.push(MeshState {
                 index,
                 visible: true,
-                opacity: draw.opacity * composite_opacity,
+                opacity: draw.opacity,
                 multiply: draw.tint,
                 screen: draw.screen,
                 positions: place(&draw.positions),
             });
         }
+        // Meshes not drawn this frame still mask: listed hidden, last.
         for (index, done) in seen.iter().enumerate() {
             if !done {
                 let positions = source_positions
@@ -719,14 +503,61 @@ impl ContentProvider for InochiProvider {
                 });
             }
         }
+        let mut groups: Vec<GroupState> = Vec::new();
+        for composite in &walk.composites {
+            let Some(&index) = loaded.groups.get(&composite.node) else {
+                continue;
+            };
+            if groups.iter().any(|group| group.index == index) {
+                continue;
+            }
+            groups.push(GroupState {
+                index,
+                visible: true,
+                opacity: composite.opacity,
+                multiply: composite.tint,
+                screen: composite.screen,
+            });
+        }
         Ok(MeshFrame {
             meshes: states,
-            groups: vec![],
+            groups,
         }
         .into())
     }
 
     fn close(&mut self, model: ModelId) {
         self.models.remove(&model);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Aka (seagetch, CC BY 4.0), which is not in the repository: put it in
+    /// `assets/` to run the tests that need a puppet.
+    fn aka() -> Option<Vec<u8>> {
+        std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/Aka.inx")).ok()
+    }
+
+    #[test]
+    fn node_id_reads_the_uuid() {
+        let Some(bytes) = aka() else {
+            eprintln!("skipped: no assets/Aka.inx");
+            return;
+        };
+        let props = node_props(&bytes).unwrap();
+        let mut model = load(&bytes).unwrap();
+        step(&mut model, &Performance::default(), 0.0, 0.0).unwrap();
+        let walk = collect(&model, false);
+        assert!(!walk.draws.is_empty());
+        for draw in &walk.draws {
+            assert!(
+                props.contains_key(&node_id(draw.node)),
+                "{}",
+                node_id(draw.node)
+            );
+        }
     }
 }

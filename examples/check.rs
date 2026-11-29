@@ -36,7 +36,11 @@ fn open(path: &str) -> (InochiProvider, ModelId) {
     let opened = provider.open(PLUGIN, &assets).unwrap();
     if let celesta_plugin::ContentModel::Meshes(model) = &opened.content {
         let masked = model.meshes.iter().filter(|m| m.mask.is_some()).count();
-        eprintln!("meshes: {}, masked: {masked}", model.meshes.len());
+        eprintln!(
+            "meshes: {}, masked: {masked}, groups: {}",
+            model.meshes.len(),
+            model.groups.len()
+        );
     }
     for notice in &opened.notices {
         eprintln!("notice: {:?} {}", notice.level, notice.message);
