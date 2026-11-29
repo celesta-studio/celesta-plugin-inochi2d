@@ -335,32 +335,32 @@ fn mesh_blend(draw: &Draw, unsupported: &mut BTreeMap<&'static str, usize>) -> M
         (_, mode) => mode,
     };
     match mode {
-        BlendMode::Normal => MeshBlend::Normal,
+        BlendMode::Normal => MeshBlend::NORMAL,
         BlendMode::Multiply => MeshBlend::Multiplicative,
         BlendMode::LinearDodge => MeshBlend::Additive,
         BlendMode::Screen => {
             *unsupported.entry("Screen").or_default() += 1;
-            MeshBlend::Normal
+            MeshBlend::NORMAL
         }
         BlendMode::ColorDodge => {
             *unsupported.entry("ColorDodge").or_default() += 1;
-            MeshBlend::Normal
+            MeshBlend::NORMAL
         }
         // Clipped by its composite's earlier parts instead (see `open`).
         BlendMode::ClipToLower | BlendMode::SliceFromLower if !draw.lower.is_empty() => {
-            MeshBlend::Normal
+            MeshBlend::NORMAL
         }
         BlendMode::ClipToLower => {
             *unsupported
                 .entry("ClipToLower outside a composite")
                 .or_default() += 1;
-            MeshBlend::Normal
+            MeshBlend::NORMAL
         }
         BlendMode::SliceFromLower => {
             *unsupported
                 .entry("SliceFromLower outside a composite")
                 .or_default() += 1;
-            MeshBlend::Normal
+            MeshBlend::NORMAL
         }
     }
 }
@@ -533,12 +533,11 @@ impl ContentProvider for InochiProvider {
             let (texture, uvs, indices) = draw.shape.clone().expect("shapes were collected");
             infos.push(MeshInfo {
                 texture,
-                blend: MeshBlend::Normal,
                 double_sided: true,
-                mask: None,
                 // Inochi2D's, `v` down; padded and turned below.
                 uvs: uvs.iter().map(|uv| [uv.x, uv.y]).collect(),
                 indices,
+                ..MeshInfo::default()
             });
             rest.push(draw.positions.clone());
         }
@@ -554,25 +553,24 @@ impl ContentProvider for InochiProvider {
                 // Where the composite's earlier parts drew (ClipToLower), or
                 // everywhere else (SliceFromLower): their texture alpha
                 // stands in for the composite canvas's.
-                infos[index].mask = Some(MeshMask {
-                    meshes: draw.lower.iter().map(|n| meshes[n]).collect(),
-                    inverted: draw.blend == BlendMode::SliceFromLower,
-                });
+                infos[index].mask = Some(MeshMask::meshes(
+                    draw.lower.iter().map(|n| meshes[n]).collect(),
+                    draw.blend == BlendMode::SliceFromLower,
+                ));
             } else if !draw.mask.is_empty() {
                 let dodge = draw.mask.iter().filter(|(_, d)| *d).count();
                 let inverted = dodge == draw.mask.len();
                 if dodge != 0 && !inverted {
                     mixed_masks += 1;
                 }
-                infos[index].mask = Some(MeshMask {
-                    meshes: draw
-                        .mask
+                infos[index].mask = Some(MeshMask::meshes(
+                    draw.mask
                         .iter()
                         .filter(|(_, d)| *d == inverted)
                         .filter_map(|(n, _)| meshes.get(n).copied())
                         .collect(),
                     inverted,
-                });
+                ));
             }
         }
 
@@ -621,8 +619,9 @@ impl ContentProvider for InochiProvider {
             model: id,
             content: MeshModel {
                 canvas: canvas.to_array(),
-                textures,
+                textures: textures.into_iter().map(Into::into).collect(),
                 meshes: infos,
+                groups: vec![],
             }
             .into(),
             notices,
@@ -720,7 +719,11 @@ impl ContentProvider for InochiProvider {
                 });
             }
         }
-        Ok(MeshFrame { meshes: states }.into())
+        Ok(MeshFrame {
+            meshes: states,
+            groups: vec![],
+        }
+        .into())
     }
 
     fn close(&mut self, model: ModelId) {
