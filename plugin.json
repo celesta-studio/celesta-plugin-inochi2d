@@ -4,7 +4,7 @@
   "license": "MIT OR Apache-2.0",
   "module": "js/src/index.ts",
   "cargoPackage": "celesta-plugin-inochi2d",
-  "licenses": ["../../LICENSE-MIT", "../../LICENSE-APACHE", "LICENSE-inox2d"],
+  "licenses": ["LICENSE-MIT", "LICENSE-APACHE", "LICENSE-inox2d"],
   "components": [
     {
       "name": "Inochi2D",

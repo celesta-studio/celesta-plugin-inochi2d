@@ -1,17 +1,8 @@
 {
-  // Type-checks the tests together with the src/ they import, and the
-  // plugin's demo with `@celesta-plugin/inochi2d` as that src/. The demo is
-  // outside this package, so its imports are mapped to this package's
-  // node_modules, as the project TypeScript support maps an entry's.
+  // Type-checks the tests with the data module they import, which uses
+  // nothing of Celesta's. The component module (src/index.ts) is checked
+  // against a Celesta checkout's runtime when that checkout's
+  // scripts/plugins/build.mts builds the plugin.
   "extends": "../tsconfig.json",
-  "compilerOptions": {
-    "jsx": "react-jsx",
-    "paths": {
-      "@celesta-plugin/inochi2d": ["../src/index.ts"],
-      "@celesta.studio/react": ["../node_modules/@celesta.studio/react"],
-      "react": ["../node_modules/@types/react"],
-      "react/*": ["../node_modules/@types/react/*"]
-    }
-  },
-  "include": ["./**/*.mts", "../src", "../../demo.tsx"]
+  "include": ["./**/*.mts", "../src/data.ts"]
 }

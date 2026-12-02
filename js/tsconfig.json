@@ -1,9 +1,8 @@
 {
-  // Type-checks the component module with the options of the project
-  // TypeScript support (packages/cli's project-types), which
-  // scripts/plugins/build.mts checks its declarations against; `react` and
-  // `@celesta.studio/*` come from the workspace. The build script emits the
-  // module and its declarations itself.
+  // The options of Celesta's project TypeScript support (packages/cli's
+  // project-types), which a checkout's scripts/plugins/build.mts checks the
+  // module's declarations against. The build script emits the module and
+  // its declarations itself.
   "compilerOptions": {
     "target": "ES2022",
     "lib": ["ES2022"],

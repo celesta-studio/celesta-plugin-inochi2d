@@ -12,49 +12,15 @@ import * as React from 'react';
 import { PluginLayer, useVideoConfig } from '@celesta.studio/react';
 import type { AssetInput, CommonProps } from '@celesta.studio/react';
 
-/** A parameter's value: one axis, or `[x, y]` for a 2D parameter. */
-export type Inochi2DValue = number | [number, number];
+import { inochi2dData } from './data.ts';
+import type { Inochi2DParameters } from './data.ts';
 
-/** A parameter's value at a frame of the enclosing sequence. */
-export interface Inochi2DKeyframe {
-  frame: number;
-  value: Inochi2DValue;
-}
+export { inochi2dData } from './data.ts';
+export type { Inochi2DData, Inochi2DKeyframe, Inochi2DParameters, Inochi2DValue } from './data.ts';
 
-export interface Inochi2DProps extends CommonProps {
+export interface Inochi2DProps extends CommonProps, Inochi2DParameters {
   /** The puppet: an .inp or .inx file. */
   src: AssetInput;
-  /** Parameters held for the whole sequence, by name, such as `"Head:: Roll"`. */
-  parameters?: Record<string, Inochi2DValue>;
-  /**
-   * Parameters keyframed on the sequence's frames, linear between keyframes
-   * and held before the first and after the last. A track replaces a
-   * `parameters` entry of the same name.
-   */
-  tracks?: Record<string, Inochi2DKeyframe[]>;
-}
-
-/** What the plugin reads: each parameter's keys, in seconds. */
-export interface Inochi2DData {
-  tracks: Record<string, { time: number; value: Inochi2DValue }[]>;
-}
-
-/** The layer's data, or `undefined` when no parameter is given. */
-export function inochi2dData(
-  { parameters, tracks }: Pick<Inochi2DProps, 'parameters' | 'tracks'>,
-  fps: number,
-): Inochi2DData | undefined {
-  const data: Inochi2DData['tracks'] = {};
-  for (const [name, value] of Object.entries(parameters ?? {})) {
-    data[name] = [{ time: 0, value }];
-  }
-  for (const [name, keys] of Object.entries(tracks ?? {})) {
-    if (keys.length === 0) continue;
-    data[name] = [...keys]
-      .sort((a, b) => a.frame - b.frame)
-      .map((key) => ({ time: key.frame / fps, value: key.value }));
-  }
-  return Object.keys(data).length ? { tracks: data } : undefined;
 }
 
 export function Inochi2D({ src, parameters, tracks, ...common }: Inochi2DProps): React.ReactElement {

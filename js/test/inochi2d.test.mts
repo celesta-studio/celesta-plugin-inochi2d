@@ -1,11 +1,9 @@
-// What `<Inochi2D>` sends as its layer's data. Run after `pnpm run
-// build:runtime` (repository root), which builds the `@celesta.studio/react`
-// the module imports.
+// What `<Inochi2D>` sends as its layer's data.
 
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
 
-import { inochi2dData } from '../src/index.ts';
+import { inochi2dData } from '../src/data.ts';
 
 test('no_parameters_send_no_data', () => {
   assert.equal(inochi2dData({}, 30), undefined);

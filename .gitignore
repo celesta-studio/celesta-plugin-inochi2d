@@ -1,0 +1,8 @@
+# Build output.
+/target/
+/dist/
+node_modules/
+# Points Cargo at a Celesta checkout's crates (see README.md); local paths.
+/.cargo/
+# Puppets to try the plugin with, which are not redistributed here.
+/assets/
