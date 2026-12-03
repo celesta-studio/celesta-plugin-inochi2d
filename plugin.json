@@ -1,7 +1,7 @@
 {
-  "id": "inochi2d",
-  "version": "0.11.0",
-  "license": "MIT OR Apache-2.0",
+  "id": "celesta-studio.inochi2d",
+  "version": "0.0.1",
+  "license": "(MIT OR Apache-2.0) AND BSD-2-Clause",
   "module": "js/src/index.ts",
   "cargoPackage": "celesta-plugin-inochi2d",
   "licenses": ["LICENSE-MIT", "LICENSE-APACHE", "LICENSE-inox2d"],

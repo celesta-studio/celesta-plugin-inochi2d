@@ -7,3 +7,5 @@ node_modules/
 /.cargo/
 # Puppets to try the plugin with, which are not redistributed here.
 /assets/
+# The Celesta checkout the workflows build with.
+/celesta/

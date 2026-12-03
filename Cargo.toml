@@ -4,7 +4,7 @@
 [package]
 name = "celesta-plugin-inochi2d"
 description = "A Celesta content plugin (prototype) that draws Inochi2D puppets as 2D meshes from a process of its own, through Inox2D."
-version = "0.11.0"
+version = "0.0.1"
 edition = "2024"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/celesta-studio/celesta-plugin-inochi2d"

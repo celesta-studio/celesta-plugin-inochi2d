@@ -1,6 +1,7 @@
 // The Inochi2D plugin's component (prototype), imported by entries as
-// `@celesta-plugin/inochi2d`. `<Inochi2D>` draws an Inochi2D puppet (.inp or
-// .inx) as one layer: plugin content for plugin `inochi2d`, which the
+// `@celesta-plugin/celesta-studio.inochi2d`. `<Inochi2D>` draws an Inochi2D
+// puppet (.inp or .inx) as one layer: plugin content for plugin
+// `celesta-studio.inochi2d`, which the
 // plugin's process poses with Inox2D and turns into meshes. The layer is the
 // puppet's rest-pose bounds with room around them.
 //
@@ -28,7 +29,7 @@ export function Inochi2D({ src, parameters, tracks, ...common }: Inochi2DProps):
   const data = inochi2dData({ parameters, tracks }, fps);
   return React.createElement(PluginLayer, {
     ...common,
-    plugin: 'inochi2d',
+    plugin: 'celesta-studio.inochi2d',
     assets: { model: src },
     ...(data ? { data: { tracks: data.tracks } } : {}),
   });

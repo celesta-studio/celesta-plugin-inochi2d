@@ -1,0 +1,120 @@
+name: Release
+
+# On a release tag, builds every target with build.yml, attaches the downloads
+# to a GitHub release, and, once the repository variable REGISTRY_PUBLISH is
+# `true`, publishes the registry archives to registry.celesta.studio. The
+# registry takes them because this repository and this workflow file are
+# registered there for the id `celesta-studio.inochi2d` (Trusted Publishing),
+# so keep this file's name.
+
+on:
+  push:
+    tags: ["v*.*.*"]
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    name: Validate release version
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      # vMAJOR.MINOR.PATCH with an optional pre-release (v0.12.0-rc.1), as
+      # semver allows them, and no build metadata: the registry refuses
+      # `+build` tags, and versions that differ only in it are one version.
+      - name: Check release tag format
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          number='(0|[1-9][0-9]*)'
+          identifier='(0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*)'
+          if [[ ! "$RELEASE_TAG" =~ ^v$number\.$number\.$number(-$identifier(\.$identifier)*)?$ ]]; then
+            echo "Invalid release tag: $RELEASE_TAG (expected vMAJOR.MINOR.PATCH or vMAJOR.MINOR.PATCH-PRERELEASE)" >&2
+            exit 1
+          fi
+
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      # build.mts refuses a plugin.json version that differs from Cargo.toml's;
+      # the component package gives the same one.
+      - name: Check release tag matches the plugin version
+        id: version
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          version="$(sed -n '/^\[package\]/,/^\[/s/^version = "\(.*\)"$/\1/p' Cargo.toml)"
+          if [[ "$RELEASE_TAG" != "v$version" ]]; then
+            echo "Release $RELEASE_TAG does not match the version $version in Cargo.toml" >&2
+            exit 1
+          fi
+          for manifest in plugin.json js/package.json; do
+            manifest_version="$(node -p "require('./$manifest').version")"
+            if [[ "$manifest_version" != "$version" ]]; then
+              echo "$manifest gives $manifest_version, not $version" >&2
+              exit 1
+            fi
+          done
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+  build:
+    name: Build
+    needs: validate
+    uses: ./.github/workflows/build.yml
+
+  github-release:
+    name: GitHub release
+    needs: [validate, build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8.0.2
+        with:
+          pattern: download-*
+          path: dist
+          merge-multiple: true
+
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ github.ref_name }}
+          VERSION: ${{ needs.validate.outputs.version }}
+        run: |
+          prerelease=()
+          if [[ "$VERSION" == *-* ]]; then prerelease=(--prerelease); fi
+          gh release create "$RELEASE_TAG" dist/*.zip --repo "$GITHUB_REPOSITORY" --verify-tag \
+            --title "$RELEASE_TAG" --generate-notes "${prerelease[@]}"
+
+  # Attests every archive and publishes them in this one job, so the
+  # attestation comes from the run that publishes (the registry checks the
+  # bundle's workflow, commit and run against the publish token's).
+  publish:
+    name: Publish to the registry
+    needs: [validate, build]
+    if: vars.REGISTRY_PUBLISH == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      # The registry's OIDC tokens, and the attestation's Sigstore signing.
+      id-token: write
+      attestations: write
+    steps:
+      # registry/celesta-studio.inochi2d/<target>.zip, every target's together.
+      - uses: actions/download-artifact@v8.0.2
+        with:
+          pattern: registry-*
+          path: registry
+          merge-multiple: true
+
+      # Makes one SLSA provenance attestation naming every archive, then
+      # sends the manifest, the archives and the attestation in one request,
+      # signed in with a new OIDC token. 409 version_exists is skipped, so a
+      # re-run publishes only what is left; any other refusal fails the job,
+      # with the registry's answer in the log and the job summary.
+      - uses: celesta-studio/publish-plugin-action@v1.0.0
+        with:
+          archives: registry

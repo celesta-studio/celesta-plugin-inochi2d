@@ -7,7 +7,7 @@
 //   cargo run --manifest-path <celesta>/Cargo.toml -p celesta-exporter -- \
 //     --react demo.tsx aka.png --frames 0 --plugin-dir dist
 import { Composition, Font, Rect, Text } from '@celesta.studio/react';
-import { Inochi2D } from '@celesta-plugin/inochi2d';
+import { Inochi2D } from '@celesta-plugin/celesta-studio.inochi2d';
 
 const LABEL = { fontFamily: 'Noto Sans JP', fontSize: 24, fill: { type: 'solid', color: '#e8eef5' } } as const;
 
