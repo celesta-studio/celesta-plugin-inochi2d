@@ -73,7 +73,8 @@ A release is a tag `v<version>`, where the version is the one `Cargo.toml`,
 then builds every target, attaches the downloads to a GitHub release, and,
 when the repository variable `REGISTRY_PUBLISH` is `true`, attests the
 registry archives and publishes them to registry.celesta.studio with
-Celesta's `scripts/publish-plugins.py`. The registry takes them only from
+[`celesta-studio/publish-plugin-action`](https://github.com/celesta-studio/publish-plugin-action).
+The registry takes them only from
 that workflow's tag runs, once it lists
 `celesta-studio/celesta-plugin-inochi2d/.github/workflows/release.yml@refs/tags/v*`
 as a publisher of `inochi2d`.

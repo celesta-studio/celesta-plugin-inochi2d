@@ -15,9 +15,6 @@ on:
 permissions:
   contents: read
 
-env:
-  REGISTRY_URL: https://registry.celesta.studio
-
 jobs:
   validate:
     name: Validate release version
@@ -107,25 +104,6 @@ jobs:
       id-token: write
       attestations: write
     steps:
-      - uses: actions/checkout@v7.0.1
-        with:
-          persist-credentials: false
-
-      - name: Read the Celesta release to publish with
-        id: celesta
-        run: |
-          read -r tag commit < <(grep -v '^#' .github/celesta-version)
-          echo "commit=$commit" >> "$GITHUB_OUTPUT"
-
-      # Celesta's publish script, which speaks the registry's publish API.
-      - uses: actions/checkout@v7.0.1
-        with:
-          repository: celesta-studio/Celesta
-          ref: ${{ steps.celesta.outputs.commit }}
-          path: celesta
-          sparse-checkout: scripts
-          persist-credentials: false
-
       # registry/inochi2d/<target>.zip, every target's together.
       - uses: actions/download-artifact@v8.0.2
         with:
@@ -133,23 +111,11 @@ jobs:
           path: registry
           merge-multiple: true
 
-      # One SLSA provenance attestation naming every archive as a subject.
-      # The registry takes a bundle for an archive when exactly one of its
-      # subjects has that archive's SHA-256, so each target sends this one.
-      - name: Attest archives
-        id: attest
-        uses: actions/attest-build-provenance@v4.2.2
-        with:
-          subject-path: registry/*/*.zip
-
-      # One request, with a new OIDC token. 409 version_exists is skipped, so
-      # a re-run publishes only what is left; any other refusal fails the job,
+      # Makes one SLSA provenance attestation naming every archive, then
+      # sends the manifest, the archives and the attestation in one request,
+      # signed in with a new OIDC token. 409 version_exists is skipped, so a
+      # re-run publishes only what is left; any other refusal fails the job,
       # with the registry's answer in the log and the job summary.
-      - name: Publish
-        env:
-          ATTESTATION: ${{ steps.attest.outputs.bundle-path }}
-        run: >-
-          python3 celesta/scripts/publish-plugins.py registry
-          --attestation "$ATTESTATION"
-          --registry "$REGISTRY_URL"
-          --audience "$REGISTRY_URL"
+      - uses: celesta-studio/publish-plugin-action@v1.0.0
+        with:
+          archives: registry
