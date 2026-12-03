@@ -1,6 +1,6 @@
 {
   "name": "@celesta-plugin/inochi2d",
-  "version": "0.10.0",
+  "version": "0.11.0",
   "private": true,
   "description": "The Inochi2D plugin's component (prototype): <Inochi2D> for Celesta compositions, drawn by the plugin's own process. A Celesta checkout's scripts/plugins/build.mts bundles the module, with `react` and `@celesta.studio/*` from that checkout; the tests need no checkout.",
   "license": "MIT OR Apache-2.0",

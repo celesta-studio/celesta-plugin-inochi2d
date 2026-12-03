@@ -40,18 +40,11 @@ bindings, and Inochi2D 0.8.7's physics, which upstream does not have yet.
 
 ## Building
 
-The plugin needs a Celesta with the mesh blends, groups, clear texture
-edges, and mask sources Celesta added after 0.10.0. Until a release on
-crates.io has them, build against a Celesta checkout that does, by pointing
-Cargo at the checkout's crates in `.cargo/config.toml` (git-ignored; the
-versions must match):
-
-```toml
-[patch.crates-io]
-celesta-plugin = { path = "/path/to/celesta/crates/plugin" }
-```
-
-Then build the plugin directory with the checkout's script, after
+The plugin needs Celesta 0.11 or later, the first with the mesh blends,
+groups, clear texture edges, and mask sources it draws with. Its process
+builds from `celesta-plugin` on crates.io; its component module needs a
+Celesta 0.11 checkout, as the `@celesta.studio/*` packages are not on npm.
+Build the plugin directory with the checkout's script, after
 `pnpm install && pnpm run build:runtime` in the checkout:
 
 ```bash

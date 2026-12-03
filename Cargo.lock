@@ -34,7 +34,9 @@ checksum = "8f1fe948ff07f4bd06c30984e69f5b4899c516a3ef74f34df92a2df2ab535495"
 
 [[package]]
 name = "celesta-plugin"
-version = "0.10.0"
+version = "0.11.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "26e94a3d02fdfd3011e6b8b697da7ad1d14d6f411c96da4e93584b3ba6f4da8b"
 dependencies = [
  "libc",
  "serde",
@@ -44,7 +46,7 @@ dependencies = [
 
 [[package]]
 name = "celesta-plugin-inochi2d"
-version = "0.10.0"
+version = "0.11.0"
 dependencies = [
  "celesta-plugin",
  "glam",

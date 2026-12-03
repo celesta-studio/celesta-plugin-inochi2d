@@ -2,7 +2,8 @@
 /target/
 /dist/
 node_modules/
-# Points Cargo at a Celesta checkout's crates (see README.md); local paths.
+# Local Cargo settings, such as a [patch.crates-io] onto a Celesta checkout's
+# crates to try unreleased changes.
 /.cargo/
 # Puppets to try the plugin with, which are not redistributed here.
 /assets/

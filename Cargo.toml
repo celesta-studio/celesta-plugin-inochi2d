@@ -1,11 +1,10 @@
 # The Inochi2D content plugin builds on its own, outside Celesta's
 # workspace: the `celesta-*` dependencies below are Celesta's crates on
-# crates.io (see README.md for building against a checkout's crates before a
-# release has them).
+# crates.io. 0.11 is the first with the mesh features it draws with.
 [package]
 name = "celesta-plugin-inochi2d"
 description = "A Celesta content plugin (prototype) that draws Inochi2D puppets as 2D meshes from a process of its own, through Inox2D."
-version = "0.10.0"
+version = "0.11.0"
 edition = "2024"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/celesta-studio/celesta-plugin-inochi2d"
@@ -20,7 +19,7 @@ name = "celesta-plugin-inochi2d"
 path = "src/main.rs"
 
 [dependencies]
-celesta-plugin = "0.10"
+celesta-plugin = "0.11"
 glam = "0.29.0"
 # Inox2D with what Celesta needs that upstream has not merged yet (opacity,
 # tint, and screen tint bindings, disabled nodes, nested composites,
