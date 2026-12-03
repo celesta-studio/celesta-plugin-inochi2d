@@ -7,7 +7,7 @@ implementation of Inochi2D, poses the puppet in the plugin's own process;
 the plugin answers Celesta with the puppet's meshes, and Celesta draws them.
 
 ```tsx
-import { Inochi2D } from '@celesta-plugin/inochi2d';
+import { Inochi2D } from '@celesta-plugin/celesta-studio.inochi2d';
 
 <Inochi2D
   src="./assets/Aka.inx"
@@ -21,6 +21,9 @@ import { Inochi2D } from '@celesta-plugin/inochi2d';
   }}
 />;
 ```
+
+The plugin's id is `celesta-studio.inochi2d`, the name it has on
+[registry.celesta.studio](https://registry.celesta.studio).
 
 `parameters` holds parameters for the whole sequence and `tracks` keyframes
 them on the sequence's frames, linear between keyframes, both by parameter
@@ -52,7 +55,7 @@ node /path/to/celesta/scripts/plugins/build.mts . --out dist
 ```
 
 It builds the process and bundles the component module (`js/`) into
-`dist/inochi2d`, which Celesta loads from `--plugin-dir dist` or
+`dist/celesta-studio.inochi2d`, which Celesta loads from `--plugin-dir dist` or
 `CELESTA_PLUGIN_PATH`.
 
 ## Releases
@@ -61,7 +64,7 @@ CI (`.github/workflows/ci.yml`) lints and tests the plugin and packages it
 for `linux-x86_64`, `macos-aarch64`, and `windows-x86_64`, with the Celesta
 release `.github/celesta-version` pins. `scripts/package.py` writes each
 target's archives: the one registry.celesta.studio takes, and a download
-with the `inochi2d` folder at its root. It needs that Celesta checkout, with
+with the `celesta-studio.inochi2d` folder at its root. It needs that Celesta checkout, with
 `pnpm install && pnpm run build:runtime` run in it:
 
 ```bash
@@ -74,15 +77,15 @@ then builds every target, attaches the downloads to a GitHub release, and,
 when the repository variable `REGISTRY_PUBLISH` is `true`, attests the
 registry archives and publishes them to registry.celesta.studio with
 [`celesta-studio/publish-plugin-action`](https://github.com/celesta-studio/publish-plugin-action).
-The registry takes them only from
-that workflow's tag runs, once it lists
-`celesta-studio/celesta-plugin-inochi2d/.github/workflows/release.yml@refs/tags/v*`
-as a publisher of `inochi2d`.
+The registry takes them from that workflow because this repository and
+`release.yml` are registered there for `celesta-studio.inochi2d` (Trusted
+Publishing), so keep the file's name.
 
-Each Celesta minor release needs a release of the plugin: the manifest's
-`celesta` range ends before the next minor (`>=0.11.0, <0.12.0`). Bump
-`celesta-plugin` in `Cargo.toml`, `.github/celesta-version`, and the version
-in the three files together.
+The plugin's version is its own, apart from Celesta's. Each Celesta minor
+release still needs a release of the plugin: the manifest's `celesta` range
+ends before the next minor (`>=0.11.0, <0.12.0`). Bump `celesta-plugin` in
+`Cargo.toml` and `.github/celesta-version`, and the plugin's version in the
+three files together.
 
 ## Tests
 

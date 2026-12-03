@@ -4,7 +4,7 @@ name: Build
 # for, for ci.yml and release.yml. Each target's runner builds the plugin with
 # the scripts/plugins/build.mts of the Celesta release .github/celesta-version
 # names, and uploads two artifacts: registry-<target>, the archive
-# registry.celesta.studio takes (inochi2d/<target>.zip), and
+# registry.celesta.studio takes (celesta-studio.inochi2d/<target>.zip), and
 # download-<target>, the ZIP for the GitHub release (see scripts/package.py).
 
 on:

@@ -8,12 +8,13 @@ Builds the plugin with the Celesta checkout's scripts/plugins/build.mts
 texts of every crate the program is built from under licenses/rust/, and
 writes two ZIPs from the same folder:
 
-- <out>/registry/inochi2d/<target>.zip, the archive registry.celesta.studio
+- <out>/registry/<plugin id>/<target>.zip, the archive registry.celesta.studio
   takes: the plugin folder's contents at the root, with a celesta-plugin.json
   whose `executable` names the program of every target in --targets, so every
   target's archive carries the same manifest;
-- <out>/release/celesta-plugin-inochi2d-<version>-<target>.zip, a download
-  for the GitHub release, with the `inochi2d` folder at the root.
+- <out>/release/celesta-plugin-inochi2d-<version>-<target>.zip (named after
+  the Cargo package), a download for the GitHub release, with the plugin's
+  folder, named after its id, at the root.
 
 The archives are written as Celesta's scripts/package-media-plugins.py
 writes its own: files and directories only, Unix modes kept, no symlinks.
@@ -205,7 +206,9 @@ def main():
 
     out = args.out.resolve()
     registry = out / "registry" / plugin_id / f"{target}.zip"
-    download = out / "release" / f"celesta-plugin-{plugin_id}-{version}-{target}.zip"
+    # Named after the program (the Cargo package), not the id, whose
+    # `<publisher>.` would only lengthen the file's name.
+    download = out / "release" / f"{program}-{version}-{target}.zip"
     for destination in (registry, download):
         if destination.exists():
             raise RuntimeError(f"Output already exists: {destination}")

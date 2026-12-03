@@ -46,7 +46,7 @@ dependencies = [
 
 [[package]]
 name = "celesta-plugin-inochi2d"
-version = "0.11.0"
+version = "0.0.1"
 dependencies = [
  "celesta-plugin",
  "glam",

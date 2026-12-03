@@ -3,10 +3,9 @@ name: Release
 # On a release tag, builds every target with build.yml, attaches the downloads
 # to a GitHub release, and, once the repository variable REGISTRY_PUBLISH is
 # `true`, publishes the registry archives to registry.celesta.studio. The
-# registry takes this workflow's tag runs for the id `inochi2d` only once it
-# lists `celesta-studio/celesta-plugin-inochi2d/.github/workflows/release.yml@refs/tags/v*`
-# as a publisher of that id, so keep this file's name. There is no
-# workflow_dispatch: a run from a branch would need an entry of its own there.
+# registry takes them because this repository and this workflow file are
+# registered there for the id `celesta-studio.inochi2d` (Trusted Publishing),
+# so keep this file's name.
 
 on:
   push:
@@ -104,7 +103,7 @@ jobs:
       id-token: write
       attestations: write
     steps:
-      # registry/inochi2d/<target>.zip, every target's together.
+      # registry/celesta-studio.inochi2d/<target>.zip, every target's together.
       - uses: actions/download-artifact@v8.0.2
         with:
           pattern: registry-*

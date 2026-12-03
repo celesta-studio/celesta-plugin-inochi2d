@@ -38,8 +38,9 @@ mod puppet_json;
 use collect::{Source, collect};
 use puppet_json::{NodeProps, node_id, node_props};
 
-/// The plugin's id.
-pub const PLUGIN: &str = "inochi2d";
+/// The plugin's id: `<publisher>.<name>`, as registry.celesta.studio names
+/// a plugin published from outside Celesta's own repository.
+pub const PLUGIN: &str = "celesta-studio.inochi2d";
 
 /// Physics steps a second.
 const STEPS_PER_SECOND: f64 = 120.0;
