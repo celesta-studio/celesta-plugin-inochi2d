@@ -55,12 +55,41 @@ It builds the process and bundles the component module (`js/`) into
 `dist/inochi2d`, which Celesta loads from `--plugin-dir dist` or
 `CELESTA_PLUGIN_PATH`.
 
+## Releases
+
+CI (`.github/workflows/ci.yml`) lints and tests the plugin and packages it
+for `linux-x86_64`, `macos-aarch64`, and `windows-x86_64`, with the Celesta
+release `.github/celesta-version` pins. `scripts/package.py` writes each
+target's archives: the one registry.celesta.studio takes, and a download
+with the `inochi2d` folder at its root. It needs that Celesta checkout, with
+`pnpm install && pnpm run build:runtime` run in it:
+
+```bash
+python3 scripts/package.py --celesta /path/to/celesta --targets linux-x86_64 macos-aarch64 windows-x86_64
+```
+
+A release is a tag `v<version>`, where the version is the one `Cargo.toml`,
+`plugin.json`, and `js/package.json` all give. `.github/workflows/release.yml`
+then builds every target, attaches the downloads to a GitHub release, and,
+when the repository variable `REGISTRY_PUBLISH` is `true`, attests the
+registry archives and publishes them to registry.celesta.studio with
+Celesta's `scripts/publish-plugins.py`. The registry takes them only from
+that workflow's tag runs, once it lists
+`celesta-studio/celesta-plugin-inochi2d/.github/workflows/release.yml@refs/tags/v*`
+as a publisher of `inochi2d`.
+
+Each Celesta minor release needs a release of the plugin: the manifest's
+`celesta` range ends before the next minor (`>=0.11.0, <0.12.0`). Bump
+`celesta-plugin` in `Cargo.toml`, `.github/celesta-version`, and the version
+in the three files together.
+
 ## Tests
 
 ```bash
 cargo test
 cargo clippy --all-targets -- -D warnings
 pnpm --dir js install && pnpm --dir js test
+python3 -m unittest discover -s scripts
 ```
 
 `cargo test` runs the blend tables and the puppet JSON reader, and, with
@@ -74,5 +103,8 @@ Midori, seagetch, CC BY 4.0) can go in the git-ignored `assets/`.
 ## License
 
 MIT or Apache-2.0, at your option (`LICENSE-MIT`, `LICENSE-APACHE`).
-Inox2D is BSD-2-Clause (`LICENSE-inox2d`); the plugin directory ships all
-three.
+Inox2D is BSD-2-Clause (`LICENSE-inox2d`), so the plugin as distributed is
+`(MIT OR Apache-2.0) AND BSD-2-Clause`, as `plugin.json` gives it. The plugin
+directory ships all three, and a released one also the license texts of the
+other crates its program is built from, under `licenses/rust/`, with the list
+in `licenses/rust-packages.json`.

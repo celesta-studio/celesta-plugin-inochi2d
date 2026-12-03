@@ -1,0 +1,6 @@
+# The Celesta release the plugin is built against: its tag and that tag's
+# commit. scripts/plugins/build.mts from this checkout bundles the component
+# module and gives the manifest its `celesta` range (that release's minor), so
+# it must be the minor release Cargo.lock's celesta-plugin is (package.py
+# checks). The workflows check out the commit.
+v0.11.0 57d78b626bbd28289fd8f15a2d8c8d21dc2a36dc

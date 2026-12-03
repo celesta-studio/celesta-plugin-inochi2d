@@ -1,0 +1,155 @@
+name: Release
+
+# On a release tag, builds every target with build.yml, attaches the downloads
+# to a GitHub release, and, once the repository variable REGISTRY_PUBLISH is
+# `true`, publishes the registry archives to registry.celesta.studio. The
+# registry takes this workflow's tag runs for the id `inochi2d` only once it
+# lists `celesta-studio/celesta-plugin-inochi2d/.github/workflows/release.yml@refs/tags/v*`
+# as a publisher of that id, so keep this file's name. There is no
+# workflow_dispatch: a run from a branch would need an entry of its own there.
+
+on:
+  push:
+    tags: ["v*.*.*"]
+
+permissions:
+  contents: read
+
+env:
+  REGISTRY_URL: https://registry.celesta.studio
+
+jobs:
+  validate:
+    name: Validate release version
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      # vMAJOR.MINOR.PATCH with an optional pre-release (v0.12.0-rc.1), as
+      # semver allows them, and no build metadata: the registry refuses
+      # `+build` tags, and versions that differ only in it are one version.
+      - name: Check release tag format
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          number='(0|[1-9][0-9]*)'
+          identifier='(0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*)'
+          if [[ ! "$RELEASE_TAG" =~ ^v$number\.$number\.$number(-$identifier(\.$identifier)*)?$ ]]; then
+            echo "Invalid release tag: $RELEASE_TAG (expected vMAJOR.MINOR.PATCH or vMAJOR.MINOR.PATCH-PRERELEASE)" >&2
+            exit 1
+          fi
+
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      # build.mts refuses a plugin.json version that differs from Cargo.toml's;
+      # the component package gives the same one.
+      - name: Check release tag matches the plugin version
+        id: version
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          version="$(sed -n '/^\[package\]/,/^\[/s/^version = "\(.*\)"$/\1/p' Cargo.toml)"
+          if [[ "$RELEASE_TAG" != "v$version" ]]; then
+            echo "Release $RELEASE_TAG does not match the version $version in Cargo.toml" >&2
+            exit 1
+          fi
+          for manifest in plugin.json js/package.json; do
+            manifest_version="$(node -p "require('./$manifest').version")"
+            if [[ "$manifest_version" != "$version" ]]; then
+              echo "$manifest gives $manifest_version, not $version" >&2
+              exit 1
+            fi
+          done
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+  build:
+    name: Build
+    needs: validate
+    uses: ./.github/workflows/build.yml
+
+  github-release:
+    name: GitHub release
+    needs: [validate, build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8.0.2
+        with:
+          pattern: download-*
+          path: dist
+          merge-multiple: true
+
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ github.ref_name }}
+          VERSION: ${{ needs.validate.outputs.version }}
+        run: |
+          prerelease=()
+          if [[ "$VERSION" == *-* ]]; then prerelease=(--prerelease); fi
+          gh release create "$RELEASE_TAG" dist/*.zip --repo "$GITHUB_REPOSITORY" --verify-tag \
+            --title "$RELEASE_TAG" --generate-notes "${prerelease[@]}"
+
+  # Attests every archive and publishes them in this one job, so the
+  # attestation comes from the run that publishes (the registry checks the
+  # bundle's workflow, commit and run against the publish token's).
+  publish:
+    name: Publish to the registry
+    needs: [validate, build]
+    if: vars.REGISTRY_PUBLISH == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      # The registry's OIDC tokens, and the attestation's Sigstore signing.
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Read the Celesta release to publish with
+        id: celesta
+        run: |
+          read -r tag commit < <(grep -v '^#' .github/celesta-version)
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
+
+      # Celesta's publish script, which speaks the registry's publish API.
+      - uses: actions/checkout@v7.0.1
+        with:
+          repository: celesta-studio/Celesta
+          ref: ${{ steps.celesta.outputs.commit }}
+          path: celesta
+          sparse-checkout: scripts
+          persist-credentials: false
+
+      # registry/inochi2d/<target>.zip, every target's together.
+      - uses: actions/download-artifact@v8.0.2
+        with:
+          pattern: registry-*
+          path: registry
+          merge-multiple: true
+
+      # One SLSA provenance attestation naming every archive as a subject.
+      # The registry takes a bundle for an archive when exactly one of its
+      # subjects has that archive's SHA-256, so each target sends this one.
+      - name: Attest archives
+        id: attest
+        uses: actions/attest-build-provenance@v4.2.2
+        with:
+          subject-path: registry/*/*.zip
+
+      # One request, with a new OIDC token. 409 version_exists is skipped, so
+      # a re-run publishes only what is left; any other refusal fails the job,
+      # with the registry's answer in the log and the job summary.
+      - name: Publish
+        env:
+          ATTESTATION: ${{ steps.attest.outputs.bundle-path }}
+        run: >-
+          python3 celesta/scripts/publish-plugins.py registry
+          --attestation "$ATTESTATION"
+          --registry "$REGISTRY_URL"
+          --audience "$REGISTRY_URL"

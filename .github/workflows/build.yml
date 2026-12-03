@@ -1,0 +1,162 @@
+name: Build
+
+# Checks and tests the plugin, and packages it on each target it is released
+# for, for ci.yml and release.yml. Each target's runner builds the plugin with
+# the scripts/plugins/build.mts of the Celesta release .github/celesta-version
+# names, and uploads two artifacts: registry-<target>, the archive
+# registry.celesta.studio takes (inochi2d/<target>.zip), and
+# download-<target>, the ZIP for the GitHub release (see scripts/package.py).
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  # mise installs only Node.js and pnpm, as the Celesta checkout pins them;
+  # Rust comes from rust-toolchain, as in Celesta's own workflows.
+  MISE_DISABLE_TOOLS: rust,mr-boxington
+  # Every target the plugin is released for: the package job's matrix, one
+  # runner each.
+  PLUGIN_TARGETS: linux-x86_64 macos-aarch64 windows-x86_64
+
+jobs:
+  check:
+    name: Lint
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: dtolnay/rust-toolchain@v1
+        with:
+          # The compiler Celesta's CI tests with.
+          toolchain: 1.99.1
+          components: rustfmt, clippy
+
+      - uses: swatinem/rust-cache@v2.9.3
+
+      - name: Check formatting
+        run: cargo fmt --check
+
+      - name: Clippy
+        run: cargo clippy --all-targets --locked -- -D warnings
+
+      - name: Test the packaging script
+        run: python3 -m unittest discover -s scripts -v
+
+  package:
+    name: Package ${{ matrix.target }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: linux-x86_64
+            os: ubuntu-24.04
+            # As Celesta's plugin-release.yml: the program's glibc requirement
+            # comes from this image, so it loads on Ubuntu 22.04 (glibc 2.35)
+            # and later, as Celesta's own Linux plugins do.
+            container: ubuntu:22.04
+          - target: macos-aarch64
+            os: macos-latest
+          - target: windows-x86_64
+            os: windows-latest
+    runs-on: ${{ matrix.os }}
+    # Empty, so the job runs on the runner itself, for the other targets.
+    container: ${{ matrix.container }}
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: bash
+    steps:
+      # The tools the runner image has and the base image lacks: git for
+      # checkout, a C toolchain for Cargo, zstd for actions/cache.
+      - name: Install the base image's build tools
+        if: matrix.container != ''
+        shell: sh
+        run: |
+          apt-get update
+          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+            ca-certificates curl git build-essential pkg-config python3 xz-utils zstd
+
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Read the Celesta release to build with
+        id: celesta
+        run: |
+          read -r tag commit < <(grep -v '^#' .github/celesta-version)
+          echo "Celesta $tag ($commit)"
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@v7.0.1
+        with:
+          repository: celesta-studio/Celesta
+          ref: ${{ steps.celesta.outputs.commit }}
+          path: celesta
+          persist-credentials: false
+
+      - name: Isolate Rust toolchain
+        run: echo "RUSTUP_HOME=$RUNNER_TEMP/celesta-rustup" >> "$GITHUB_ENV"
+
+      - uses: dtolnay/rust-toolchain@v1
+        with:
+          toolchain: 1.99.1
+
+      - uses: swatinem/rust-cache@v2.9.3
+        with:
+          workspaces: |
+            . -> target
+            celesta -> target
+
+      # Node.js and pnpm as the checkout's mise.lock pins them; build.mts runs
+      # on Node.js.
+      - uses: jdx/mise-action@v5.4.0
+        with:
+          version: 2026.11.9
+          working_directory: celesta
+
+      # build.mts checks the module's declarations against the runtime's
+      # project types and bundles it with the runtime's esbuild. Codegen
+      # first, as in Celesta's CI, to add --locked.
+      - name: Build the Celesta runtime
+        working-directory: celesta
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm --dir packages/react run codegen --locked
+          pnpm run build:runtime
+
+      - name: Test
+        run: cargo test --locked
+
+      # The module is the same on every system.
+      - name: Test the component module
+        if: matrix.target == 'linux-x86_64'
+        run: |
+          pnpm --dir js install --frozen-lockfile
+          pnpm --dir js test
+
+      - name: Package
+        run: |
+          python=python3
+          if [[ "$RUNNER_OS" == Windows ]]; then python=python; fi
+          # PLUGIN_TARGETS is split into one argument per target on purpose.
+          # shellcheck disable=SC2086
+          "$python" scripts/package.py --celesta celesta --out dist --targets $PLUGIN_TARGETS
+
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: registry-${{ matrix.target }}
+          path: dist/registry/
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: download-${{ matrix.target }}
+          path: dist/release/
+          if-no-files-found: error
