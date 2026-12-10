@@ -39,20 +39,14 @@
       "minimumReleaseAge": "3 days"
     },
     {
-      "description": "Celesta's crate and the Celesta release the workflows build with move together, to a new minor release only. A patch release of the checkout would raise the manifest's `celesta` range to that patch (build.mts starts the range at the checkout's version), and patches of the crate come with lock file maintenance.",
+      "description": "Celesta's crate and the Celesta checkout whose project types the module is checked against move together, without waiting: both are Celesta's own releases. The manifest's range comes from plugin.json, not from them.",
       "matchDepNames": ["celesta-studio/Celesta", "celesta-plugin"],
       "groupName": "Celesta",
       "separateMajorMinor": false,
       "minimumReleaseAge": null,
       "prBodyNotes": [
-        "A new Celesta minor release needs a release of the plugin: also bump the version in `Cargo.toml`, `Cargo.lock`, `plugin.json`, and `js/package.json`, and check the plugin against the new Celesta before tagging."
+        "`scripts/package.mts` fails while the new Celesta is outside `plugin.json`'s `celesta` range. If it is, check the plugin against it, move the range, and release the plugin (bump the version in `Cargo.toml`, `Cargo.lock`, `plugin.json`, and `js/package.json`)."
       ]
-    },
-    {
-      "description": "No patch releases of the Celesta checkout (see above).",
-      "matchDepNames": ["celesta-studio/Celesta"],
-      "matchUpdateTypes": ["patch"],
-      "enabled": false
     },
     {
       "description": "The plugin passes glam types to and from Inox2D, so glam stays at the version Inox2D uses (0.29). Move both together by hand.",
