@@ -34,7 +34,8 @@ jobs:
 
       - uses: dtolnay/rust-toolchain@v1
         with:
-          # The compiler Celesta's CI tests with.
+          # Renovate keeps this and the package job's toolchain at the latest
+          # stable, together.
           toolchain: 1.99.1
           components: rustfmt, clippy
 
