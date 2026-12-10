@@ -59,11 +59,6 @@
       "allowedVersions": "<0.30"
     },
     {
-      "description": "Inox2D comes from the celesta branch of Celesta's fork, at the commit Cargo.lock holds; lock file maintenance moves it to the branch's latest. Renovate would otherwise compare it with the fork's default branch, which is upstream's.",
-      "matchPackageNames": ["inox2d"],
-      "enabled": false
-    },
-    {
       "description": "The Linux build runs in an ubuntu:22.04 container for the glibc 2.35 baseline Celesta's plugins keep; a newer image would raise it.",
       "matchDatasources": ["docker"],
       "matchPackageNames": ["ubuntu"],
