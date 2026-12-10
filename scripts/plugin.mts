@@ -100,9 +100,14 @@ export function checkRange(range: string, versions: readonly string[]): void {
   }
 }
 
+/** `text` with LF line ends, as Git checks files out with CRLF on Windows. */
+function lf(text: string): string {
+  return text.replace(/\r\n/g, '\n');
+}
+
 /** The version in a Cargo.toml's [workspace.package] table. */
 export function workspaceVersion(cargoToml: string): string {
-  const table = /^\[workspace\.package\]\n([\s\S]*?)(?=^\[|(?![\s\S]))/m.exec(cargoToml);
+  const table = /^\[workspace\.package\]\n([\s\S]*?)(?=^\[|(?![\s\S]))/m.exec(lf(cargoToml));
   const version = table && /^version = "([^"]+)"$/m.exec(table[1]);
   if (!version) throw new Error("The Celesta checkout's Cargo.toml has no [workspace.package] version");
   return version[1];
@@ -111,7 +116,7 @@ export function workspaceVersion(cargoToml: string): string {
 /** The version of the package `name` in a Cargo.lock. */
 export function lockedVersion(cargoLock: string, name: string): string {
   const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const version = new RegExp(`^name = "${escaped}"\\nversion = "([^"]+)"$`, 'm').exec(cargoLock);
+  const version = new RegExp(`^name = "${escaped}"\\nversion = "([^"]+)"$`, 'm').exec(lf(cargoLock));
   if (!version) throw new Error(`Cargo.lock has no ${name}`);
   return version[1];
 }

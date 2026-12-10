@@ -120,6 +120,11 @@ describe('Cargo files', () => {
     expect(() => lockedVersion(text, 'glam')).toThrow(/glam/);
   });
 
+  test('reads files with CRLF line ends, as a Windows checkout has them', () => {
+    expect(workspaceVersion('[workspace]\r\n\r\n[workspace.package]\r\nversion = "0.11.0"\r\n')).toBe('0.11.0');
+    expect(lockedVersion('[[package]]\r\nname = "celesta-plugin"\r\nversion = "0.11.2"\r\n', 'celesta-plugin')).toBe('0.11.2');
+  });
+
   test('lists the packages the program is built from, without the root and dev-only ones', () => {
     const metadata = {
       packages: ['root', 'a', 'b', 'dev', 'build'].map((id) => ({ id, name: id, version: '1.0.0', manifest_path: `/${id}/Cargo.toml` })),
