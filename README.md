@@ -39,7 +39,8 @@ The plugin builds on Inox2D's `celesta` branch in
 `main` with the opacity, tint, and screen tint bindings, disabled nodes, and
 nested composites of its open pull requests, and MeshGroups, Cubic
 bindings, and Inochi2D 0.8.7's physics, which upstream does not have yet.
-`Cargo.toml` pins a revision of that branch.
+`Cargo.toml` follows that branch, and `Cargo.lock` holds the commit the
+plugin builds with; `cargo update -p inox2d` moves it to the branch's latest.
 
 ## Building
 
