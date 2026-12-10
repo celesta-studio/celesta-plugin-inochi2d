@@ -1,0 +1,85 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": [
+    "config:recommended",
+    "schedule:weekly",
+    ":maintainLockFilesWeekly",
+    ":timezone(Asia/Tokyo)"
+  ],
+  "labels": ["dependencies"],
+  "vulnerabilityAlerts": {
+    "labels": ["security"]
+  },
+  "osvVulnerabilityAlerts": true,
+  "dependencyDashboard": {
+    "osvVulnerabilitySummary": "unresolved"
+  },
+  "customManagers": [
+    {
+      "description": "The Celesta release the workflows build with: its tag and that tag's commit.",
+      "customType": "regex",
+      "managerFilePatterns": ["/^\\.github/celesta-version$/"],
+      "matchStrings": [
+        "(?<currentValue>v\\d+\\.\\d+\\.\\d+) (?<currentDigest>[0-9a-f]{40})"
+      ],
+      "depNameTemplate": "celesta-studio/Celesta",
+      "datasourceTemplate": "github-tags"
+    }
+  ],
+  "packageRules": [
+    {
+      "description": "Updates within a Cargo.toml or package.json range come with the weekly lock file maintenance, as one pull request, rather than one pull request each. A range changes only when a new version falls outside it. Vulnerability fixes still update the lock file on their own.",
+      "matchManagers": ["cargo", "npm"],
+      "rangeStrategy": "replace"
+    },
+    {
+      "description": "Wait 3 days for crates and npm packages: room for a bad release to be yanked or unpublished, and pnpm refuses packages younger than its minimumReleaseAge.",
+      "matchDatasources": ["crate", "npm"],
+      "minimumReleaseAge": "3 days"
+    },
+    {
+      "description": "Celesta's crate and the Celesta release the workflows build with move together, to a new minor release only. A patch release of the checkout would raise the manifest's `celesta` range to that patch (build.mts starts the range at the checkout's version), and patches of the crate come with lock file maintenance.",
+      "matchDepNames": ["celesta-studio/Celesta", "celesta-plugin"],
+      "groupName": "Celesta",
+      "separateMajorMinor": false,
+      "minimumReleaseAge": null,
+      "prBodyNotes": [
+        "A new Celesta minor release needs a release of the plugin: also bump the version in `Cargo.toml`, `plugin.json`, and `js/package.json`, and check the plugin against the new Celesta before tagging."
+      ]
+    },
+    {
+      "description": "No patch releases of the Celesta checkout (see above).",
+      "matchDepNames": ["celesta-studio/Celesta"],
+      "matchUpdateTypes": ["patch"],
+      "enabled": false
+    },
+    {
+      "description": "The plugin passes glam types to and from Inox2D, so glam stays at the version Inox2D uses (0.29). Move both together by hand.",
+      "matchPackageNames": ["glam"],
+      "allowedVersions": "<0.30"
+    },
+    {
+      "description": "Inox2D comes from the celesta branch of Celesta's fork, at the commit Cargo.lock holds; lock file maintenance moves it to the branch's latest. Renovate would otherwise compare it with the fork's default branch, which is upstream's.",
+      "matchPackageNames": ["inox2d"],
+      "enabled": false
+    },
+    {
+      "description": "The Linux build runs in an ubuntu:22.04 container for the glibc 2.35 baseline Celesta's plugins keep; a newer image would raise it.",
+      "matchDatasources": ["docker"],
+      "matchPackageNames": ["ubuntu"],
+      "enabled": false
+    },
+    {
+      "description": "GitHub Actions and the mise version mise-action installs, as one weekly pull request. Major versions stay separate.",
+      "matchManagers": ["github-actions"],
+      "matchUpdateTypes": ["minor", "patch", "digest"],
+      "groupName": "GitHub Actions"
+    },
+    {
+      "description": "The Rust toolchain the workflows install, in each place at once.",
+      "matchDepNames": ["rust"],
+      "groupName": "Rust toolchain",
+      "separateMajorMinor": false
+    }
+  ]
+}
