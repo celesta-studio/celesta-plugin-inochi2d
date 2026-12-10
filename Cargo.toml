@@ -24,7 +24,8 @@ glam = "0.29.0"
 # Inox2D with what Celesta needs that upstream has not merged yet (opacity,
 # tint, and screen tint bindings, disabled nodes, nested composites,
 # MeshGroups, Cubic bindings, and Inochi2D 0.8.7's physics), on the
-# `celesta` branch of Celesta's fork; pinned to a revision.
-inox2d = { git = "https://github.com/celesta-studio/inox2d", rev = "efe84b15e446f7377e1ca3f15ff55d0a4396149d" }
+# `celesta` branch of Celesta's fork. Cargo.lock holds the commit; take a
+# newer one with `cargo update -p inox2d`.
+inox2d = { git = "https://github.com/celesta-studio/inox2d", branch = "celesta" }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"

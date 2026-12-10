@@ -48,7 +48,8 @@ user guide and skill do not describe it.
   bindings on nodes that draw nothing, composites inside composites) drawn
   without them instead.
 
-The plugin pins a revision of that branch. The fork's own changes could go
+The plugin follows that branch, at the commit its `Cargo.lock` holds. The
+fork's own changes could go
 upstream as pull requests.
 
 ## The plugin

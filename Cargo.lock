@@ -166,7 +166,7 @@ dependencies = [
 [[package]]
 name = "inox2d"
 version = "0.3.0"
-source = "git+https://github.com/celesta-studio/inox2d?rev=efe84b15e446f7377e1ca3f15ff55d0a4396149d#efe84b15e446f7377e1ca3f15ff55d0a4396149d"
+source = "git+https://github.com/celesta-studio/inox2d?branch=celesta#efe84b15e446f7377e1ca3f15ff55d0a4396149d"
 dependencies = [
  "glam",
  "image",
