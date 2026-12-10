@@ -45,32 +45,40 @@ plugin builds with; `cargo update -p inox2d` moves it to the branch's latest.
 ## Building
 
 The plugin needs Celesta 0.11 or later, the first with the mesh blends,
-groups, clear texture edges, and mask sources it draws with. Its process
-builds from `celesta-plugin` on crates.io; its component module needs a
-Celesta 0.11 checkout, as the `@celesta.studio/*` packages are not on npm.
-Build the plugin directory with the checkout's script, after
-`pnpm install && pnpm run build:runtime` in the checkout:
+groups, clear texture edges, and mask sources it draws with.
+`scripts/package.mts` builds it for this computer's target:
+
+- the process, with Cargo, from `celesta-plugin` on crates.io;
+- the component module (`js/`), bundled with esbuild, its declarations
+  checked against the project types of a Celesta checkout, since the
+  `@celesta.studio/*` packages are not on npm yet;
+- the manifest, `celesta-plugin.json`, from `plugin.json`.
+
+Run `pnpm install` here, and `pnpm install && pnpm run build:runtime` in the
+Celesta checkout (the release `.github/celesta-version` names), then:
 
 ```bash
-node /path/to/celesta/scripts/plugins/build.mts . --out dist
+node scripts/package.mts --celesta /path/to/celesta
 ```
 
-It builds the process and bundles the component module (`js/`) into
-`dist/celesta-studio.inochi2d`, which Celesta loads from `--plugin-dir dist` or
-`CELESTA_PLUGIN_PATH`.
+It writes the plugin folder to `dist/plugin/celesta-studio.inochi2d`, which
+Celesta loads from `--plugin-dir dist/plugin` or `CELESTA_PLUGIN_PATH`, and
+this target's archives: `dist/registry/celesta-studio.inochi2d/<target>.zip`,
+the one registry.celesta.studio takes, and
+`dist/release/celesta-plugin-inochi2d-<version>-<target>.zip`, a download
+with the folder at its root.
+
+The manifest's `celesta` range, the Celesta versions the plugin is meant
+for, is the one `plugin.json` gives, as it is: from the first Celesta with
+what the plugin uses, up to the release it is expected to work with. It is
+not a promise. The build fails unless the range includes the checkout's
+version and the `celesta-plugin` crate `Cargo.lock` holds.
 
 ## Releases
 
-CI (`.github/workflows/ci.yml`) lints and tests the plugin and packages it
-for `linux-x86_64`, `macos-aarch64`, and `windows-x86_64`, with the Celesta
-release `.github/celesta-version` pins. `scripts/package.py` writes each
-target's archives: the one registry.celesta.studio takes, and a download
-with the `celesta-studio.inochi2d` folder at its root. It needs that Celesta checkout, with
-`pnpm install && pnpm run build:runtime` run in it:
-
-```bash
-python3 scripts/package.py --celesta /path/to/celesta --targets linux-x86_64 macos-aarch64 windows-x86_64
-```
+CI (`.github/workflows/ci.yml`) lints and tests the plugin and runs
+`scripts/package.mts` for `linux-x86_64`, `macos-aarch64`, and
+`windows-x86_64`.
 
 A release is a tag `v<version>`, where the version is the one `Cargo.toml`,
 `plugin.json`, and `js/package.json` all give. `.github/workflows/release.yml`
@@ -82,20 +90,22 @@ The registry takes them from that workflow because this repository and
 `release.yml` are registered there for `celesta-studio.inochi2d` (Trusted
 Publishing), so keep the file's name.
 
-The plugin's version is its own, apart from Celesta's. Each Celesta minor
-release still needs a release of the plugin: the manifest's `celesta` range
-ends before the next minor (`>=0.11.0, <0.12.0`). Bump `celesta-plugin` in
-`Cargo.toml` and `.github/celesta-version`, and the plugin's version in the
-three files together.
+The plugin's version is its own, apart from Celesta's: bump it in the three
+files and `Cargo.lock` together. A Celesta release outside `plugin.json`'s
+range needs a release of the plugin with the range moved; one inside it
+needs none.
 
 ## Tests
 
 ```bash
 cargo test
 cargo clippy --all-targets -- -D warnings
-pnpm --dir js install && pnpm --dir js test
-python3 -m unittest discover -s scripts
+pnpm install
+pnpm test
+pnpm --dir js test
 ```
+
+`pnpm test` checks and tests the build scripts (`scripts/`).
 
 `cargo test` runs the blend tables and the puppet JSON reader, and, with
 Aka in `assets/`, checks node ids against the JSON's UUIDs.
