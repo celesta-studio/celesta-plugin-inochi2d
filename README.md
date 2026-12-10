@@ -86,7 +86,7 @@ The plugin's version is its own, apart from Celesta's. Each Celesta minor
 release still needs a release of the plugin: the manifest's `celesta` range
 ends before the next minor (`>=0.11.0, <0.12.0`). Bump `celesta-plugin` in
 `Cargo.toml` and `.github/celesta-version`, and the plugin's version in the
-three files together.
+three files and `Cargo.lock` together.
 
 ## Tests
 

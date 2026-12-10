@@ -7,8 +7,9 @@
     ":timezone(Asia/Tokyo)"
   ],
   "labels": ["dependencies"],
+  "prHourlyLimit": 0,
   "vulnerabilityAlerts": {
-    "labels": ["security"]
+    "addLabels": ["security"]
   },
   "osvVulnerabilityAlerts": true,
   "dependencyDashboard": {
@@ -28,12 +29,12 @@
   ],
   "packageRules": [
     {
-      "description": "Updates within a Cargo.toml or package.json range come with the weekly lock file maintenance, as one pull request, rather than one pull request each. A range changes only when a new version falls outside it. Vulnerability fixes still update the lock file on their own.",
+      "description": "Updates within a Cargo.toml or package.json range come with the weekly lock file maintenance, as one pull request, rather than one pull request each. A range changes only when a new version falls outside it. Vulnerability fixes for the dependencies Cargo.toml and package.json name still update the lock file on their own, at once; fixes for their dependencies come with lock file maintenance.",
       "matchManagers": ["cargo", "npm"],
       "rangeStrategy": "replace"
     },
     {
-      "description": "Wait 3 days for crates and npm packages: room for a bad release to be yanked or unpublished, and pnpm refuses packages younger than its minimumReleaseAge.",
+      "description": "Wait 3 days before proposing a crate or npm package in a pull request of its own (an update outside its range): room for a bad release to be yanked or unpublished. Lock file maintenance has no such wait; Cargo cannot enforce one while Cargo.lock has a git source (inox2d), and pnpm applies its own minimumReleaseAge.",
       "matchDatasources": ["crate", "npm"],
       "minimumReleaseAge": "3 days"
     },
@@ -44,7 +45,7 @@
       "separateMajorMinor": false,
       "minimumReleaseAge": null,
       "prBodyNotes": [
-        "A new Celesta minor release needs a release of the plugin: also bump the version in `Cargo.toml`, `plugin.json`, and `js/package.json`, and check the plugin against the new Celesta before tagging."
+        "A new Celesta minor release needs a release of the plugin: also bump the version in `Cargo.toml`, `Cargo.lock`, `plugin.json`, and `js/package.json`, and check the plugin against the new Celesta before tagging."
       ]
     },
     {
@@ -59,15 +60,9 @@
       "allowedVersions": "<0.30"
     },
     {
-      "description": "The Linux build runs in an ubuntu:22.04 container for the glibc 2.35 baseline Celesta's plugins keep; a newer image would raise it.",
-      "matchDatasources": ["docker"],
-      "matchPackageNames": ["ubuntu"],
-      "enabled": false
-    },
-    {
       "description": "GitHub Actions and the mise version mise-action installs, as one weekly pull request. Major versions stay separate.",
       "matchManagers": ["github-actions"],
-      "matchUpdateTypes": ["minor", "patch", "digest"],
+      "matchUpdateTypes": ["minor", "patch"],
       "groupName": "GitHub Actions"
     },
     {
