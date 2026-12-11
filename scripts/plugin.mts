@@ -2,7 +2,7 @@
 // Cargo's files, the manifest Celesta loads (celesta-plugin.json), the
 // license texts of the crates the program is built from, and the ZIPs.
 
-import { lstatSync, readdirSync, readFileSync } from 'node:fs';
+import { lstatSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { zipSync } from 'fflate';
@@ -41,6 +41,45 @@ export interface PluginSource {
 
 const REQUIRED = ['id', 'version', 'celesta', 'module', 'cargoPackage'] as const;
 const OPTIONAL = ['license', 'licenseRefs', 'licenses', 'components'] as const;
+// Celesta's rule for a plugin id (`is_valid_id` in its plugin host), `builtin`
+// being its own.
+const ID = /^[a-z0-9][a-z0-9._-]*$/;
+const LICENSE_REF = /^LicenseRef-[A-Za-z0-9.-]+$/;
+
+function isObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/**
+ * Checks `license`, an SPDX license expression's characters with single
+ * spaces, and that `licenseRefs` names each `LicenseRef-` identifier it uses,
+ * as Celesta's own build and the registry do.
+ */
+function checkLicense(license: unknown, refs: unknown, path: string): void {
+  if (license === undefined) {
+    if (refs !== undefined) throw new Error(`${path}: licenseRefs needs a license that names them`);
+    return;
+  }
+  if (typeof license !== 'string' || !/^[A-Za-z0-9.+:()-]+( [A-Za-z0-9.+:()-]+)*$/.test(license)) {
+    throw new Error(`${path}: license must be an SPDX license expression, such as "MIT OR Apache-2.0", with single spaces between its parts`);
+  }
+  if (refs !== undefined && !isObject(refs)) throw new Error(`${path}: licenseRefs must be an object`);
+  const entries = Object.entries(refs ?? {});
+  const named = new Set(license.split(/[ ()]+/).filter((part) => part.startsWith('LicenseRef-')));
+  for (const [id, entry] of entries) {
+    if (!LICENSE_REF.test(id)) throw new Error(`${path}: licenseRefs key ${JSON.stringify(id)} is not LicenseRef- and letters, digits, ., or -`);
+    if (!named.has(id)) throw new Error(`${path}: licenseRefs has ${id}, which license does not name`);
+    if (!isObject(entry)) throw new Error(`${path}: licenseRefs.${id} must be an object with a name`);
+    const unknown = Object.keys(entry).filter((key) => key !== 'name' && key !== 'url');
+    if (unknown.length > 0) throw new Error(`${path}: licenseRefs.${id} has the unknown key${unknown.length === 1 ? '' : 's'} ${unknown.join(', ')}`);
+    if (typeof entry.name !== 'string' || entry.name.trim() === '') throw new Error(`${path}: licenseRefs.${id}.name must be a string with more than blanks in it`);
+    if (entry.url !== undefined && (typeof entry.url !== 'string' || !entry.url.startsWith('https://'))) {
+      throw new Error(`${path}: licenseRefs.${id}.url must start with https://`);
+    }
+  }
+  const missing = [...named].filter((id) => !entries.some(([key]) => key === id));
+  if (missing.length > 0) throw new Error(`${path}: licenseRefs has no entry for ${missing.join(', ')}, which license names`);
+}
 
 /** The manifest target of `process.platform` and `process.arch`. */
 export function targetOf(platform: string, arch: string): string {
@@ -67,21 +106,45 @@ export function readPluginSource(text: string, path: string): PluginSource {
   if (unknown.length > 0) {
     throw new Error(`${path}: unknown key${unknown.length === 1 ? '' : 's'} ${unknown.join(', ')}; plugin.json may have ${known.join(', ')}`);
   }
+  const fields = source as Record<string, unknown>;
   for (const key of REQUIRED) {
-    const value = (source as Record<string, unknown>)[key];
+    const value = fields[key];
     if (typeof value !== 'string' || value === '') throw new Error(`${path} needs ${key}, a string`);
+  }
+  const id = fields.id as string;
+  if (!ID.test(id) || id === 'builtin') {
+    throw new Error(`${path}: id ${JSON.stringify(id)} is not lowercase letters, digits, ., _, or -, starting with a letter or digit (and not builtin)`);
+  }
+  checkLicense(fields.license, fields.licenseRefs, path);
+  if (fields.licenses !== undefined && (!Array.isArray(fields.licenses) || fields.licenses.some((file) => typeof file !== 'string'))) {
+    throw new Error(`${path}: licenses must be a list of file names`);
+  }
+  if (fields.components !== undefined && (!Array.isArray(fields.components) || !fields.components.every(isObject))) {
+    throw new Error(`${path}: components must be a list of objects`);
   }
   return source as PluginSource;
 }
 
+// One comparator as Rust's semver crate (which Celesta and Cargo read ranges
+// with) reads it: an optional operator, then a version whose minor and patch
+// may be wildcards, without a `v`; or a lone wildcard. npm's semver reads
+// more (`v0.11.0`, `~>0.11`, comparators joined by spaces or `||`), which
+// Celesta would refuse.
+const NUMBER = '(?:0|[1-9]\\d*)';
+const PART = `(?:${NUMBER}|[*xX])`;
+const IDENTIFIERS = '[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*';
+const COMPARATOR = new RegExp(
+  `^(?:[*xX]|(?:=|>=|>|<=|<|~|\\^)?\\s*${NUMBER}(?:\\.${PART}(?:\\.${PART}(?:-${IDENTIFIERS})?(?:\\+${IDENTIFIERS})?)?)?)$`,
+);
+
 /**
  * A Cargo version range (comparators joined by `,`; a bare version is a
- * caret requirement) as npm's semver reads ranges.
+ * caret requirement) as npm's semver reads ranges, or null when Cargo would
+ * not read it.
  */
 function npmRange(range: string): string | null {
-  if (range.trim() === '' || range.includes('||')) return null;
   const comparators = range.split(',').map((part) => part.trim());
-  if (comparators.some((part) => part === '')) return null;
+  if (!comparators.every((part) => COMPARATOR.test(part))) return null;
   return semver.validRange(comparators.map((part) => (/^\d/.test(part) ? `^${part}` : part)).join(' '));
 }
 
@@ -158,19 +221,22 @@ const LICENSE_NAME = /^(LICENSE|COPYING|NOTICE)/i;
  * down (vendored code), prefixed with that folder's name.
  */
 export function licenseTexts(directory: string, licenseFile: string | null | undefined): Map<string, string> {
+  // Following symlinks: a crate may link a license file from its workspace.
+  const isFile = (path: string) => statSync(path, { throwIfNoEntry: false })?.isFile() ?? false;
+  const isDirectory = (path: string) => statSync(path, { throwIfNoEntry: false })?.isDirectory() ?? false;
   const texts = new Map<string, string>();
-  for (const entry of readdirSync(directory, { withFileTypes: true })) {
-    if (entry.isFile() && LICENSE_NAME.test(entry.name)) texts.set(entry.name, join(directory, entry.name));
+  for (const name of readdirSync(directory)) {
+    if (LICENSE_NAME.test(name) && isFile(join(directory, name))) texts.set(name, join(directory, name));
   }
   if (licenseFile) {
     const path = join(directory, licenseFile);
     texts.set(path.split(/[\\/]/).pop()!, path);
   }
-  for (const folder of readdirSync(directory, { withFileTypes: true })) {
-    if (!folder.isDirectory()) continue;
-    for (const entry of readdirSync(join(directory, folder.name), { withFileTypes: true })) {
-      if (entry.isFile() && !entry.name.endsWith('.rs') && LICENSE_NAME.test(entry.name)) {
-        texts.set(`${folder.name}-${entry.name}`, join(directory, folder.name, entry.name));
+  for (const folder of readdirSync(directory)) {
+    if (!isDirectory(join(directory, folder))) continue;
+    for (const name of readdirSync(join(directory, folder))) {
+      if (!name.endsWith('.rs') && LICENSE_NAME.test(name) && isFile(join(directory, folder, name))) {
+        texts.set(`${folder}-${name}`, join(directory, folder, name));
       }
     }
   }

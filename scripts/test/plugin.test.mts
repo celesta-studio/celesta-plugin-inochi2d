@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -76,6 +76,28 @@ describe('readPluginSource', () => {
     expect(() => readPluginSource(JSON.stringify({ ...SOURCE, celsta: '>=0.11.0' }), 'plugin.json')).toThrow(/celsta/);
   });
 
+  test("refuses an id Celesta would not load, which would also name a folder outside dist's", () => {
+    for (const id of ['..', 'Acme.puppet', '.acme', 'builtin', 'acme/puppet']) {
+      expect(() => readPluginSource(JSON.stringify({ ...SOURCE, id }), 'plugin.json')).toThrow(/id/);
+    }
+  });
+
+  test('refuses a license that is not an SPDX expression, and LicenseRef- entries that do not match it', () => {
+    expect(() => readPluginSource(JSON.stringify({ ...SOURCE, license: 'MIT  OR Apache-2.0' }), 'plugin.json')).toThrow(/SPDX/);
+    expect(() => readPluginSource(JSON.stringify({ ...SOURCE, license: 'LicenseRef-Acme' }), 'plugin.json')).toThrow(/LicenseRef-Acme/);
+    expect(() =>
+      readPluginSource(JSON.stringify({ ...SOURCE, licenseRefs: { 'LicenseRef-Acme': { name: 'Acme' } } }), 'plugin.json'),
+    ).toThrow(/LicenseRef-Acme/);
+    const named = { ...SOURCE, license: 'MIT OR LicenseRef-Acme', licenseRefs: { 'LicenseRef-Acme': { name: 'Acme', url: 'https://acme.example' } } };
+    expect(readPluginSource(JSON.stringify(named), 'plugin.json')).toEqual(named);
+  });
+
+  test('refuses components and licenses that are not lists of the right things', () => {
+    expect(() => readPluginSource(JSON.stringify({ ...SOURCE, components: { name: 'Puppet' } }), 'plugin.json')).toThrow(/components/);
+    expect(() => readPluginSource(JSON.stringify({ ...SOURCE, components: ['Puppet'] }), 'plugin.json')).toThrow(/components/);
+    expect(() => readPluginSource(JSON.stringify({ ...SOURCE, licenses: 'LICENSE' }), 'plugin.json')).toThrow(/licenses/);
+  });
+
   test('refuses a plugin.json without the Celesta range or the program', () => {
     const { celesta: _celesta, ...withoutRange } = SOURCE;
     expect(() => readPluginSource(JSON.stringify(withoutRange), 'plugin.json')).toThrow(/celesta/);
@@ -94,9 +116,18 @@ describe('checkRange', () => {
     expect(() => checkRange('>=0.12.1, <1.0.0', ['0.12.0'])).toThrow(/0\.12\.0.*>=0\.12\.1, <1\.0\.0/);
   });
 
-  test('refuses a range Cargo would not read', () => {
-    expect(() => checkRange('>=0.11.0 <1.0.0 ||', ['0.11.0'])).toThrow(/range/);
-    expect(() => checkRange('', ['0.11.0'])).toThrow(/range/);
+  test('refuses a range Cargo would not read, though npm would', () => {
+    for (const range of ['>=0.11.0 <1.0.0', 'v0.11.0', '~>0.11', '>=0.11.0, <1.0.0 ||', '0.11 || 0.12', '', '>=0.11.0,', '>=01.0.0']) {
+      expect(() => checkRange(range, ['0.11.0']), range).toThrow(/range/);
+    }
+  });
+
+  test('reads the comparators Cargo reads', () => {
+    checkRange('>= 0.11.0, < 1.0.0', ['0.11.0']);
+    checkRange('=0.11.0', ['0.11.0']);
+    checkRange('~0.11', ['0.11.9']);
+    checkRange('0.*', ['0.11.0']);
+    checkRange('*', ['0.11.0']);
   });
 
   test('keeps a pre-release out unless a bound names its version, as Celesta does', () => {
@@ -229,8 +260,15 @@ describe('zipPlugin', () => {
     expect(entries.get('celesta-plugin.json')).toEqual({ madeBy: 3, mode: 0o100644, extra: 0 });
   });
 
-  test('gives the same bytes for the same files', () => {
-    expect(zipPlugin(plugin, { programs, contentsAtRoot: true })).toEqual(zipPlugin(plugin, { programs, contentsAtRoot: true }));
+  test('gives the same bytes for the same files, whenever they were written', () => {
+    const first = zipPlugin(plugin, { programs, contentsAtRoot: true });
+    utimesSync(join(plugin, 'celesta-plugin.json'), new Date(2020, 5, 1), new Date(2020, 5, 1));
+    expect(zipPlugin(plugin, { programs, contentsAtRoot: true })).toEqual(first);
+    // Each local header's DOS time and date: 2000-01-01 00:00.
+    const view = new DataView(first.buffer, first.byteOffset, first.byteLength);
+    expect(view.getUint32(0, true)).toBe(0x04034b50);
+    expect(view.getUint16(10, true)).toBe(0);
+    expect(view.getUint16(12, true)).toBe(((2000 - 1980) << 9) | (1 << 5) | 1);
   });
 
   test('refuses a symlink', () => {
@@ -252,6 +290,17 @@ describe('licenseTexts', () => {
       mkdirSync(join(crate, 'src'));
       writeFileSync(join(crate, 'src', 'license.rs'), '// code');
       expect([...licenseTexts(crate, 'terms.txt').keys()].sort()).toEqual(['COPYING', 'LICENSE-MIT', 'terms.txt', 'vendor-NOTICE']);
+    } finally {
+      rmSync(crate, { recursive: true, force: true });
+    }
+  });
+
+  test('follows a symlinked license file, as a crate may link one from its workspace', () => {
+    const crate = mkdtempSync(join(tmpdir(), 'crate-'));
+    try {
+      writeFileSync(join(crate, 'workspace-license'), 'mit');
+      symlinkSync('workspace-license', join(crate, 'LICENSE'));
+      expect([...licenseTexts(crate, undefined).keys()]).toEqual(['LICENSE']);
     } finally {
       rmSync(crate, { recursive: true, force: true });
     }
