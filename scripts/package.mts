@@ -52,14 +52,26 @@ import type { CargoMetadata } from './plugin.mts';
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const require = createRequire(import.meta.url);
 
+// A failure, of this script's checks or of what plugin.mts reads, is shown as
+// its message alone, and fails the run once every `finally` has run (the
+// declarations' scratch folder is removed).
+process.on('uncaughtException', (error) => {
+  console.error(`package.mts: ${error instanceof Error ? error.message : String(error)}`);
+  process.exitCode = 1;
+});
+
 function fail(message: string): never {
-  console.error(`package.mts: ${message}`);
-  process.exit(1);
+  throw new Error(message);
 }
 
+/** Runs `command`, its standard error always shown; its standard output is returned with `{ stdio: 'pipe' }`, shown otherwise. */
 function run(command: string, args: string[], options: SpawnSyncOptions = {}): string {
   console.log(`> ${command} ${args.join(' ')}`);
-  const result = spawnSync(command, args, { stdio: ['ignore', options.stdio === 'pipe' ? 'pipe' : 'inherit', 'inherit'], encoding: 'utf8', ...options });
+  const result = spawnSync(command, args, {
+    encoding: 'utf8',
+    ...options,
+    stdio: ['ignore', options.stdio === 'pipe' ? 'pipe' : 'inherit', 'inherit'],
+  });
   if (result.error) fail(`${command}: ${result.error.message}`);
   if (result.status !== 0) fail(`${command} exited with ${result.status}`);
   return String(result.stdout ?? '');
@@ -105,11 +117,10 @@ try {
 const projectTypes = join(celesta, 'packages', 'cli', 'dist', 'project-types', 'tsconfig.json');
 if (!existsSync(projectTypes)) fail(`${projectTypes} is missing; run pnpm install && pnpm run build:runtime in ${celesta}`);
 
+// Each run replaces what an earlier one wrote: the same files give the same
+// archives.
 const registryArchive = join(out, 'registry', source.id, `${target}.zip`);
 const download = join(out, 'release', `${source.cargoPackage}-${source.version}-${target}.zip`);
-for (const path of [registryArchive, download]) {
-  if (existsSync(path)) fail(`${path} already exists`);
-}
 const plugin = join(out, 'plugin', source.id);
 rmSync(plugin, { recursive: true, force: true });
 mkdirSync(plugin, { recursive: true });
