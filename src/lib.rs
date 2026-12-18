@@ -22,7 +22,7 @@ use std::sync::Arc;
 use celesta_plugin::{
     ContentFrame, ContentProvider, GroupState, MaskMode, MaskSource, MaskTarget, MeshBlend,
     MeshFrame, MeshGroup, MeshInfo, MeshMask, MeshModel, MeshState, MeshTexture, ModelId, Notice,
-    NoticeLevel, Opened, PluginError, TextureOutside, TextureSource,
+    NoticeLevel, Opened, PluginError, SpaceInputs, TextureOutside, TextureSource,
 };
 use glam::{Vec2, vec2};
 use inox2d::formats::inp::parse_inp;
@@ -419,6 +419,8 @@ impl ContentProvider for InochiProvider {
         model: ModelId,
         time: f64,
         data: &serde_json::Value,
+        // The shared 3D space a scene is drawn in; meshes have none.
+        _space: Option<&SpaceInputs>,
     ) -> Result<ContentFrame, PluginError> {
         let loaded = self
             .models

@@ -64,7 +64,7 @@ fn main() {
     let start = Instant::now();
     let in_order: Vec<u64> = times
         .iter()
-        .map(|t| hash(&a.frame(model_a, *t, &data).unwrap()))
+        .map(|t| hash(&a.frame(model_a, *t, &data, None).unwrap()))
         .collect();
     eprintln!("60 frames in order: {:?}", start.elapsed());
 
@@ -75,7 +75,7 @@ fn main() {
     let start = Instant::now();
     let mut out_of_order = vec![0; times.len()];
     for i in shuffled {
-        out_of_order[i] = hash(&b.frame(model_b, times[i], &data).unwrap());
+        out_of_order[i] = hash(&b.frame(model_b, times[i], &data, None).unwrap());
     }
     eprintln!("60 frames out of order: {:?}", start.elapsed());
 
@@ -90,8 +90,8 @@ fn main() {
     );
 
     // The head is still at the end, but the hair keeps swinging after it.
-    let still = hash(&a.frame(model_a, 1.6, &data).unwrap());
-    let later = hash(&a.frame(model_a, 1.9, &data).unwrap());
+    let still = hash(&a.frame(model_a, 1.6, &data, None).unwrap());
+    let later = hash(&a.frame(model_a, 1.9, &data, None).unwrap());
     eprintln!(
         "physics after the head stops: {}",
         if still != later { "moves" } else { "still" }

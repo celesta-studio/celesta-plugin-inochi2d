@@ -34,9 +34,9 @@ checksum = "8f1fe948ff07f4bd06c30984e69f5b4899c516a3ef74f34df92a2df2ab535495"
 
 [[package]]
 name = "celesta-plugin"
-version = "0.11.0"
+version = "0.12.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "26e94a3d02fdfd3011e6b8b697da7ad1d14d6f411c96da4e93584b3ba6f4da8b"
+checksum = "aacba7d17ea0c47d5633ab893c9cebbf70aee18d45cd7787db14cd518416fb22"
 dependencies = [
  "libc",
  "serde",
