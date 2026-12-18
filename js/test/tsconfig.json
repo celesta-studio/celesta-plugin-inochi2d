@@ -1,8 +1,8 @@
 {
   // Type-checks the tests with the data module they import, which uses
-  // nothing of Celesta's. The component module (src/index.ts) is checked
-  // against a Celesta checkout's project types when scripts/package.mts
-  // builds the plugin.
+  // nothing of Celesta's. The component module (src/index.ts) is checked by
+  // js/tsconfig.json, and by @celesta.studio/plugin-build when it builds the
+  // plugin.
   "extends": "../tsconfig.json",
   "include": ["./**/*.mts", "../src/data.ts"]
 }

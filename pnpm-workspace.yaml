@@ -1,6 +1,9 @@
-packages:
-  - js
-# esbuild's binary comes from its platform package; its install script only
-# checks it, as in Celesta's own workspace.
+# One package, at the repository's root: pnpm's settings only.
+# esbuild (which @celesta.studio/plugin-build bundles the module with) takes
+# its binary from its platform package; its install script only checks it.
 allowBuilds:
   esbuild: false
+# Celesta's packages are installed at the release the plugin is built for,
+# which may be younger than pnpm's minimumReleaseAge (a day).
+minimumReleaseAgeExclude:
+  - '@celesta.studio/*'

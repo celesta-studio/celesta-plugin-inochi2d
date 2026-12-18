@@ -1,10 +1,9 @@
 name: Build
 
-# Checks and tests the plugin, and packages it on each target it is released
+# Checks and tests the plugin, and builds it on each target it is released
 # for, for ci.yml and release.yml. Each target's runner builds the plugin with
-# scripts/package.mts, checking the component module against the project
-# types of the Celesta release .github/celesta-version names, and uploads two
-# artifacts: registry-<target>, the archive registry.celesta.studio takes
+# @celesta.studio/plugin-build and uploads two artifacts: registry-<target>,
+# the archive registry.celesta.studio takes
 # (celesta-studio.inochi2d/<target>.zip), and download-<target>, the ZIP for
 # the GitHub release.
 
@@ -16,12 +15,9 @@ permissions:
 
 env:
   CARGO_TERM_COLOR: always
-  # mise installs only Node.js and pnpm, as the Celesta checkout pins them;
-  # Rust comes from rust-toolchain, as in Celesta's own workflows.
-  MISE_DISABLE_TOOLS: rust,mr-boxington
   # Every target the plugin is released for: the package job's matrix, one
-  # runner each.
-  PLUGIN_TARGETS: linux-x86_64 macos-aarch64 windows-x86_64
+  # runner each. Each target's manifest names every target's program.
+  PLUGIN_TARGETS: linux-x86_64,macos-aarch64,windows-x86_64
 
 jobs:
   check:
@@ -48,6 +44,25 @@ jobs:
       - name: Clippy
         run: cargo clippy --all-targets --locked -- -D warnings
 
+  # The component module's type check and tests. The module is the same on
+  # every system.
+  module:
+    name: Test the component module
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      # Node.js and pnpm as mise.toml pins them.
+      - uses: jdx/mise-action@v5.4.0
+        with:
+          version: 2026.11.9
+
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm test
+
   package:
     name: Package ${{ matrix.target }}
     strategy:
@@ -62,18 +77,20 @@ jobs:
             container: ubuntu:22.04
           - target: macos-aarch64
             os: macos-latest
+          # .cargo/config.toml links the C runtime statically.
           - target: windows-x86_64
             os: windows-latest
     runs-on: ${{ matrix.os }}
     # Empty, so the job runs on the runner itself, for the other targets.
     container: ${{ matrix.container }}
-    timeout-minutes: 90
+    timeout-minutes: 60
     defaults:
       run:
         shell: bash
     steps:
       # The tools the runner image has and the base image lacks: git for
-      # checkout, a C toolchain for Cargo, zstd for actions/cache.
+      # checkout, a C toolchain for Cargo, curl for rustup, xz for mise's
+      # Node.js, zstd for actions/cache.
       - name: Install the base image's build tools
         if: matrix.container != ''
         shell: sh
@@ -86,65 +103,31 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Read the Celesta release to build with
-        id: celesta
-        run: |
-          read -r tag commit < <(grep -v '^#' .github/celesta-version)
-          echo "Celesta $tag ($commit)"
-          echo "commit=$commit" >> "$GITHUB_OUTPUT"
-
-      - uses: actions/checkout@v7.0.1
-        with:
-          repository: celesta-studio/Celesta
-          ref: ${{ steps.celesta.outputs.commit }}
-          path: celesta
-          persist-credentials: false
-
-      - name: Isolate Rust toolchain
-        run: echo "RUSTUP_HOME=$RUNNER_TEMP/celesta-rustup" >> "$GITHUB_ENV"
-
       - uses: dtolnay/rust-toolchain@v1
         with:
           toolchain: 1.99.1
 
       - uses: swatinem/rust-cache@v2.9.3
-        with:
-          workspaces: |
-            . -> target
-            celesta -> target
 
-      # Node.js and pnpm as the checkout's mise.lock pins them, for the
-      # checkout and for package.mts.
+      # Node.js and pnpm as mise.toml pins them, for
+      # @celesta.studio/plugin-build.
       - uses: jdx/mise-action@v5.4.0
         with:
           version: 2026.11.9
-          working_directory: celesta
 
-      # The project types package.mts checks the module's declarations
-      # against (packages/cli/dist/project-types), until Celesta's packages
-      # are on npm. Codegen first, as in Celesta's CI, to add --locked.
-      - name: Build the Celesta runtime
-        working-directory: celesta
-        run: |
-          pnpm install --frozen-lockfile
-          pnpm --dir packages/react run codegen --locked
-          pnpm run build:runtime
-
-      - name: Install the build scripts' and the module's packages
-        run: pnpm install --frozen-lockfile
+      - run: pnpm install --frozen-lockfile
 
       - name: Test
         run: cargo test --locked
 
-      # The scripts and the module are the same on every system.
-      - name: Test the build scripts and the component module
-        if: matrix.target == 'linux-x86_64'
-        run: |
-          pnpm test
-          pnpm --dir js test
-
+      # @celesta.studio/plugin-build checks that plugin.json's version is
+      # Cargo.toml's and that its celesta range covers the Celesta the
+      # plugin is built with, type-checks the module's declarations, and
+      # writes this target's archives.
       - name: Package
-        run: node scripts/package.mts --celesta celesta --out dist --targets "$PLUGIN_TARGETS"
+        run: |
+          pnpm exec celesta-plugin-build --targets "$PLUGIN_TARGETS" \
+            --registry dist/registry --download dist/release
 
       - uses: actions/upload-artifact@v7.0.2
         with:

@@ -1,21 +1,23 @@
 {
   "name": "celesta-plugin-inochi2d",
+  "version": "0.0.1",
   "private": true,
-  "description": "Builds and packages the Inochi2D plugin (scripts/package.mts); the component module is the js/ workspace package.",
+  "description": "Builds the Inochi2D plugin with @celesta.studio/plugin-build and tests its component module (js/). The module is type-checked against the react and @celesta.studio/* packages installed here; the build leaves them to the Celesta that loads the plugin.",
   "license": "MIT OR Apache-2.0",
   "type": "module",
   "engines": {
     "node": ">=24"
   },
   "scripts": {
-    "test": "tsc -p scripts && vitest run --dir scripts"
+    "build": "celesta-plugin-build",
+    "test": "tsc -p js && tsc -p js/test && vitest run --root js"
   },
   "devDependencies": {
+    "@celesta.studio/plugin-build": "~0.12.1",
+    "@celesta.studio/react": "~0.12.1",
     "@types/node": "^26.0.0",
-    "@types/semver": "^7.8.0",
-    "esbuild": "^0.28.2",
-    "fflate": "^0.8.4",
-    "semver": "^7.8.6",
+    "@types/react": "^19.3.4",
+    "react": "^19.3.1",
     "typescript": "^5.9.3",
     "vitest": "^5.0.3"
   }
