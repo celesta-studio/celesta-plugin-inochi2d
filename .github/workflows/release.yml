@@ -39,8 +39,8 @@ jobs:
         with:
           persist-credentials: false
 
-      # package.mts refuses a plugin.json or js/package.json version that
-      # differs from Cargo.toml's.
+      # @celesta.studio/plugin-build refuses a plugin.json version that
+      # differs from Cargo.toml's; package.json gives the same one.
       - name: Check release tag matches the plugin version
         id: version
         env:
@@ -51,7 +51,7 @@ jobs:
             echo "Release $RELEASE_TAG does not match the version $version in Cargo.toml" >&2
             exit 1
           fi
-          for manifest in plugin.json js/package.json; do
+          for manifest in plugin.json package.json; do
             manifest_version="$(node -p "require('./$manifest').version")"
             if [[ "$manifest_version" != "$version" ]]; then
               echo "$manifest gives $manifest_version, not $version" >&2

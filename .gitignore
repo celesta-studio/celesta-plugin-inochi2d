@@ -3,9 +3,10 @@
 /dist/
 node_modules/
 # Local Cargo settings, such as a [patch.crates-io] onto a Celesta checkout's
-# crates to try unreleased changes.
-/.cargo/
+# crates to try unreleased changes: put them in another file here, such as
+# .cargo/local.toml, and pass it with `cargo --config .cargo/local.toml`.
+# config.toml is the repository's own.
+/.cargo/*
+!/.cargo/config.toml
 # Puppets to try the plugin with, which are not redistributed here.
 /assets/
-# The Celesta checkout the workflows build with.
-/celesta/

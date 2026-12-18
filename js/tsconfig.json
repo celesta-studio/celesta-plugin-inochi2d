@@ -1,8 +1,8 @@
 {
-  // The options of Celesta's project TypeScript support (packages/cli's
-  // project-types), which scripts/package.mts checks the module's
-  // declarations against. The build script emits the module and its
-  // declarations itself.
+  // The options @celesta.studio/plugin-build checks the module with, for
+  // `pnpm test` and editors. The build writes its own tsconfig, emits the
+  // module and its declarations, and checks them against the react and
+  // @celesta.studio/* packages installed at the repository's root.
   "compilerOptions": {
     "target": "ES2022",
     "lib": ["ES2022"],

@@ -46,42 +46,48 @@ plugin builds with; `cargo update -p inox2d` moves it to the branch's latest.
 
 The plugin needs Celesta 0.11 or later, the first with the mesh blends,
 groups, clear texture edges, and mask sources it draws with.
-`scripts/package.mts` builds it for this computer's target:
-
-- the process, with Cargo, from `celesta-plugin` on crates.io;
-- the component module (`js/`), bundled with esbuild, its declarations
-  checked against the project types of a Celesta checkout, since the
-  `@celesta.studio/*` packages are not on npm yet;
-- the manifest, `celesta-plugin.json`, from `plugin.json`.
-
-Run `pnpm install` here, and `pnpm install && pnpm run build:runtime` in the
-Celesta checkout (the release `.github/celesta-version` names), then:
+[`@celesta.studio/plugin-build`](https://www.npmjs.com/package/@celesta.studio/plugin-build),
+Celesta's build for plugins in repositories of their own, builds it for this
+computer's target: the process with Cargo, and the component module (`js/`)
+bundled with esbuild, its declarations checked against the
+`@celesta.studio/*` packages installed here. It needs Node.js and pnpm (the
+versions `mise.toml` pins) and Rust:
 
 ```bash
-node scripts/package.mts --celesta /path/to/celesta
+pnpm install
+pnpm build
 ```
 
-It writes the plugin folder to `dist/plugin/celesta-studio.inochi2d`, which
-Celesta loads from `--plugin-dir dist/plugin` or `CELESTA_PLUGIN_PATH`, and
-this target's archives: `dist/registry/celesta-studio.inochi2d/<target>.zip`,
-the one registry.celesta.studio takes, and
-`dist/release/celesta-plugin-inochi2d-<version>-<target>.zip`, a download
-with the folder at its root.
+It writes the plugin folder to `dist/celesta-studio.inochi2d`, which Celesta
+loads from `--plugin-dir dist` or `CELESTA_PLUGIN_PATH`. On Windows,
+`.cargo/config.toml` links the C runtime statically, so the program needs no
+Visual C++ runtime.
 
 The manifest's `celesta` range, the Celesta versions the plugin is meant
 for, is the one `plugin.json` gives, as it is: from the first Celesta with
 what the plugin uses, up to the release it is expected to work with. It is
-not a promise. The build fails unless the range includes the checkout's
-version and the `celesta-plugin` crate `Cargo.lock` holds.
+not a promise. The build fails unless the range includes the version of
+`@celesta.studio/plugin-build` and of the `celesta-plugin` crate
+`Cargo.lock` holds.
 
 ## Releases
 
-CI (`.github/workflows/ci.yml`) lints and tests the plugin and runs
-`scripts/package.mts` for `linux-x86_64`, `macos-aarch64`, and
-`windows-x86_64`.
+CI (`.github/workflows/ci.yml`) lints and tests the plugin and builds it for
+`linux-x86_64`, `macos-aarch64`, and `windows-x86_64`, each writing its
+archives:
+
+```bash
+pnpm exec celesta-plugin-build --targets linux-x86_64,macos-aarch64,windows-x86_64 \
+  --registry dist/registry --download dist/release
+```
+
+`dist/registry/celesta-studio.inochi2d/<target>.zip` is the archive
+registry.celesta.studio takes, and
+`dist/release/celesta-plugin-inochi2d-<version>-<target>.zip` a download
+with the plugin folder at its root.
 
 A release is a tag `v<version>`, where the version is the one `Cargo.toml`,
-`plugin.json`, and `js/package.json` all give. `.github/workflows/release.yml`
+`plugin.json`, and `package.json` all give. `.github/workflows/release.yml`
 then builds every target, attaches the downloads to a GitHub release, and,
 when the repository variable `REGISTRY_PUBLISH` is `true`, attests the
 registry archives and publishes them to registry.celesta.studio with
@@ -102,10 +108,9 @@ cargo test
 cargo clippy --all-targets -- -D warnings
 pnpm install
 pnpm test
-pnpm --dir js test
 ```
 
-`pnpm test` checks and tests the build scripts (`scripts/`).
+`pnpm test` type-checks the component module and runs its tests.
 
 `cargo test` runs the blend tables and the puppet JSON reader, and, with
 Aka in `assets/`, checks node ids against the JSON's UUIDs.

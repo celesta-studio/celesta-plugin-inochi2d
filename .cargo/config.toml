@@ -1,0 +1,6 @@
+# Links the C runtime statically on Windows (MSVC).
+# @celesta.studio/plugin-build does not bundle the Visual C++ runtime's DLLs,
+# so without this the plugin would need the Visual C++ Redistributable on
+# the user's computer.
+[target.'cfg(all(target_os = "windows", target_env = "msvc"))']
+rustflags = ["-C", "target-feature=+crt-static"]
