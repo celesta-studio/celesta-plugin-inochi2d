@@ -56,9 +56,9 @@ jobs:
           persist-credentials: false
 
       # Node.js and pnpm as mise.toml pins them.
-      - uses: jdx/mise-action@v5.4.0
+      - uses: jdx/mise-action@v5.6.2
         with:
-          version: 2026.11.9
+          version: 2026.12.12
 
       - run: pnpm install --frozen-lockfile
       - run: pnpm test
@@ -111,9 +111,9 @@ jobs:
 
       # Node.js and pnpm as mise.toml pins them, for
       # @celesta.studio/plugin-build.
-      - uses: jdx/mise-action@v5.4.0
+      - uses: jdx/mise-action@v5.6.2
         with:
-          version: 2026.11.9
+          version: 2026.12.12
 
       - run: pnpm install --frozen-lockfile
 
