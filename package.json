@@ -1,6 +1,6 @@
 {
   "name": "celesta-plugin-inochi2d",
-  "version": "0.0.1",
+  "version": "0.0.2",
   "private": true,
   "description": "Builds the Inochi2D plugin with @celesta.studio/plugin-build and tests its component module (js/). The module is type-checked against the react and @celesta.studio/* packages installed here; the build leaves them to the Celesta that loads the plugin.",
   "license": "MIT OR Apache-2.0",
