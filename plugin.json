@@ -1,6 +1,6 @@
 {
   "id": "celesta-studio.inochi2d",
-  "version": "0.0.1",
+  "version": "0.0.2",
   "celesta": ">=0.11.0, <1.0.0",
   "description": "A Celesta content plugin (prototype) that draws Inochi2D puppets as 2D meshes from a process of its own, through Inox2D.",
   "homepage": "https://github.com/celesta-studio/celesta-plugin-inochi2d",
