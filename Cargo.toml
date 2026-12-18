@@ -1,8 +1,6 @@
 # The Inochi2D content plugin builds on its own, outside Celesta's
 # workspace: the `celesta-*` dependencies below are Celesta's crates on
-# crates.io. Celesta 0.11 is the first with the mesh features it draws with
-# (plugin.json's range starts there); the 0.12 crate speaks the same mesh
-# protocol to it.
+# crates.io.
 [package]
 name = "celesta-plugin-inochi2d"
 description = "A Celesta content plugin (prototype) that draws Inochi2D puppets as 2D meshes from a process of its own, through Inox2D."
