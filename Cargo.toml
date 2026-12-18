@@ -19,7 +19,7 @@ name = "celesta-plugin-inochi2d"
 path = "src/main.rs"
 
 [dependencies]
-celesta-plugin = "0.11"
+celesta-plugin = "0.12"
 glam = "0.29.0"
 # Inox2D with what Celesta needs that upstream has not merged yet (opacity,
 # tint, and screen tint bindings, disabled nodes, nested composites,
