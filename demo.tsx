@@ -1,11 +1,12 @@
 // The Inochi2D plugin's demo (prototype): Aka turning her head and body,
 // blinking, and opening her mouth, with her hair and ribbon swinging. Aka is
 // not in the repository: download `Aka.inx` from Inochi2D's example models
-// (seagetch, CC BY 4.0) into assets/. Build the plugin first (README.md),
-// then export with its directory, from this folder:
+// (seagetch, CC BY 4.0) into assets/. Build the plugin first (README.md:
+// `node scripts/package.mts --celesta <celesta>`), then export with the folder
+// it writes the plugin into, from this folder:
 //
 //   cargo run --manifest-path <celesta>/Cargo.toml -p celesta-exporter -- \
-//     --react demo.tsx aka.png --frames 0 --plugin-dir dist
+//     --react demo.tsx aka.png --frames 0 --plugin-dir dist/plugin
 import { Composition, Font, Rect, Text } from '@celesta.studio/react';
 import { Inochi2D } from '@celesta-plugin/celesta-studio.inochi2d';
 

@@ -39,8 +39,8 @@ jobs:
         with:
           persist-credentials: false
 
-      # build.mts refuses a plugin.json version that differs from Cargo.toml's;
-      # the component package gives the same one.
+      # package.mts refuses a plugin.json or js/package.json version that
+      # differs from Cargo.toml's.
       - name: Check release tag matches the plugin version
         id: version
         env:
